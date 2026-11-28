@@ -41,7 +41,7 @@ Streamlit caches provider calls for 10–60 minutes, depending on the feed. When
 
 ### Web service
 
-`render.yaml` deploys the `ai-investor/` Streamlit app (the app previewed locally on port 8504). It binds to Render’s `$PORT`, keeps `/_stcore/health`, and configures `investoai.in` and the existing persistent disk. A service configured manually needs the same build and start commands from the blueprint. Use one instance with the SQLite disk.
+`render.yaml` deploys the `ai-investor/` Streamlit app (the app previewed locally on port 8504). It binds to Render’s `$PORT`, keeps `/_stcore/health`, and configures `investoai.in` and the existing persistent disk. On Render, the repository-root entry point also opens this app, covering services that already start Streamlit from the root. Use one instance with the SQLite disk.
 
 For hosted AI guidance and headline rankings, set `OLLAMA_URL` to an HTTPS Ollama-compatible service that Render can reach. Use `OLLAMA_API_TOKEN` as a Render secret if the service requires bearer authentication. A localhost Ollama instance on the developer’s PC is separate from the Render host.
 

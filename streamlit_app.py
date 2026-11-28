@@ -1,8 +1,20 @@
 """InvestoAI's Indian equities dashboard."""
 
+import os
+import runpy
 import sqlite3
+import sys
+from pathlib import Path
 
 import streamlit as st
+
+if os.getenv("RENDER") == "true":
+    # Existing Render services may still start this repository-root entry point.
+    deployed_app = Path(__file__).resolve().parent / "ai-investor"
+    if str(deployed_app) not in sys.path:
+        sys.path.insert(0, str(deployed_app))
+    runpy.run_path(str(deployed_app / "streamlit_app.py"), run_name="__main__")
+    st.stop()
 
 import investo_ui as ui
 

@@ -251,13 +251,54 @@ def nse_stock_directory():
     return listings, "NSE · " + " and ".join(available)
 
 
+def price_sector_filters(key):
+    sector, low, high = st.columns([2, 1, 1])
+    selected = sector.selectbox("Sector", ["All sectors", *SECTORS], key=f"{key}_sector")
+    minimum = low.number_input("Min price (₹)", min_value=0.0, step=50.0, key=f"{key}_min")
+    maximum = high.number_input("Max price (₹)", min_value=0.0, step=50.0, key=f"{key}_max",
+                                help="Enter zero for no upper limit.")
+    return selected, minimum, maximum
+
+
+def filtered_listings(listings, sector, minimum, maximum, movement):
+    if sector != "All sectors":
+        listings = {symbol: name for symbol, name in listings.items() if symbol in SECTORS[sector]}
+    if not (minimum or maximum or movement != "Any move"):
+        return listings, None
+    date, prices = market_movers()
+    if prices.empty:
+        return {}, None
+    close, change = prices["Close (₹)"], prices["Daily change (%)"]
+    valid = close.ge(minimum)
+    if maximum:
+        valid &= close.le(maximum)
+    if movement != "Any move":
+        valid &= {"Gainers": change.gt(0), "Losers": change.lt(0), "Unchanged": change.eq(0)}[movement]
+    matched = set(prices.loc[valid, "Symbol"])
+    return {symbol: name for symbol, name in listings.items() if symbol in matched}, date
+
+
 def stock_search():
     st.title("Stock search")
     listings, source = nse_stock_directory()
+    with st.expander("Filters"):
+        sector, minimum, maximum = price_sector_filters("india_search")
+        movement = st.selectbox("Daily move", ["Any move", "Gainers", "Losers", "Unchanged"])
+        if sector != "All sectors":
+            st.caption("Sector filters cover companies in the app’s tracked sector lists.")
+    if maximum and maximum < minimum:
+        st.error("Maximum price must be at least the minimum price.")
+        return
+    listings, price_date = filtered_listings(listings, sector, minimum, maximum, movement)
+    if not listings:
+        st.info("No listings matched the filters with the available price data.")
+        return
     picked = st.selectbox("Company or symbol", sorted(listings), index=None,
                           format_func=lambda symbol: f"{symbol} · {listings[symbol]}",
                           placeholder="Search NSE-listed companies")
     st.caption(f"{len(listings):,} listings · {source}")
+    if price_date:
+        st.caption(f"Price and daily move filters use the NSE closing report for {price_date}.")
     if picked is not None:
         price, day = latest_stock_price(picked)
         sector = next((name for name, stocks in SECTORS.items() if picked in stocks), None)
@@ -839,23 +880,40 @@ def ai_news_ranking(rows):
         show_headlines(evidence[picked])
 
 
-def find_buy_sell_cases():
-    universe = {ticker: (name, sector) for sector, stocks in SECTORS.items() for ticker, name in stocks.items()}
-    rows = match_stocks(universe, 0, 0, {}, shortlist=True, limit=len(universe))
-    return buy_sell_cases(rows, news_for_rank)
+def find_buy_sell_cases(selected_sector, minimum, maximum, case_type, maximum_pe):
+    universe = {ticker: (name, sector) for sector, stocks in SECTORS.items()
+                if selected_sector in ("All sectors", sector) for ticker, name in stocks.items()}
+    limits = {"P/E": maximum_pe} if maximum_pe else {}
+    rows = match_stocks(universe, minimum, maximum, limits, shortlist=True, limit=len(universe))
+    return buy_sell_cases(rows, news_for_rank, case_type=case_type)
 
 
 @st.fragment(run_every=2)
 def top_stock_cases():
     st.caption("Research cases from tracked NSE stocks. The app uses annual profit growth, P/E and Ollama headline tone.")
-    job = st.session_state.get("india_top_cases")
-    if st.button("Find top stocks", type="primary", disabled=job is not None and not job.done()):
-        queued = submit_task(find_buy_sell_cases)
+    with st.expander("Filters"):
+        sector, minimum, maximum = price_sector_filters("india_top")
+        case, valuation = st.columns(2)
+        case_type = case.selectbox("Show cases", ["Both", "Buy cases", "Sell or avoid cases"])
+        maximum_pe = valuation.selectbox("Maximum P/E", [None, 15, 20, 25, 30, 40, 50, 75],
+                                         format_func=lambda value: "Any" if value is None else str(value))
+    saved = st.session_state.get("india_top_cases")
+    filters = (sector, minimum, maximum, case_type, maximum_pe)
+    job = saved[1] if isinstance(saved, tuple) and saved[0] == filters else None
+    searching = isinstance(saved, tuple) and not saved[1].done()
+    if maximum and maximum < minimum:
+        st.error("Maximum price must be at least the minimum price.")
+        return
+    if st.button("Find top stocks", type="primary", disabled=searching):
+        queued = submit_task(find_buy_sell_cases, *filters)
         if queued is not None:
-            st.session_state.india_top_cases = job = queued
+            st.session_state.india_top_cases = filters, queued
+            job = queued
         else:
             st.info("Ollama is busy. Try again shortly.")
     if job is None:
+        if searching:
+            st.status("The previous filter search is still running", expanded=False)
         return
     if not job.done():
         st.status("Checking financial figures and recent news", expanded=False)
@@ -866,6 +924,8 @@ def top_stock_cases():
         st.warning("The stock lists could not be generated.")
         return
     for title, rows in (("Buy cases", buys), ("Sell or avoid cases", sells)):
+        if case_type != "Both" and title != case_type:
+            continue
         st.subheader(title)
         if rows:
             st.dataframe(rows, hide_index=True, width="stretch")

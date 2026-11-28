@@ -69,12 +69,12 @@ def rank_headlines(rows, news_for_stock, *, limit=12):
     return results[:limit], evidence, len(items), len(labels), errors
 
 
-def buy_sell_cases(rows, news_for_stock):
+def buy_sell_cases(rows, news_for_stock, *, case_type="Both"):
     buy_pool = sorted((row for row in rows if row["Profit growth (%)"] > 0 and row["P/E"] <= 30),
                       key=lambda row: (-row["Profit growth (%)"], row["P/E"], row["Symbol"]))[:6]
     sell_pool = sorted((row for row in rows if row["Profit growth (%)"] < 0 or row["P/E"] > 30),
                        key=lambda row: (row["Profit growth (%)"], -row["P/E"], row["Symbol"]))[:6]
-    pool = buy_pool + sell_pool
+    pool = ([] if case_type == "Sell or avoid cases" else buy_pool) + ([] if case_type == "Buy cases" else sell_pool)
     if not pool:
         return [], [], 0, 0
     ranked, _, covered, classified, _ = rank_headlines(pool, news_for_stock)

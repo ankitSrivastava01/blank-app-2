@@ -3,8 +3,8 @@ services:
     name: investoai
     runtime: python
     plan: starter
-    buildCommand: python -m pip install -r requirements.txt
-    startCommand: python -m streamlit run streamlit_app.py --server.address 0.0.0.0 --server.port $PORT --server.headless true
+    buildCommand: python -m pip install -r ai-investor/requirements.txt
+    startCommand: cd ai-investor && python -m streamlit run streamlit_app.py --server.address 0.0.0.0 --server.port $PORT --server.headless true
     healthCheckPath: /_stcore/health
     domains:
       - investoai.in

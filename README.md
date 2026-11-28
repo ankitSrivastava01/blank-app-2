@@ -13,6 +13,8 @@ The previous US research app is preserved as `legacy_research.py` and can be lau
 
 ## MVP priorities
 
+The [financial research engine guide](FINANCIAL_ENGINE.md) covers local inference, data preparation, evaluation, and the review-gated fine-tuning pipeline.
+
 | Priority | Scope |
 | --- | --- |
 | P0 | Price-filtered NSE stocks ranked by daily change, delayed benchmark tables, NSE/BSE listing search, price growth tables, and company details with data sources and dates. |
@@ -33,13 +35,15 @@ Streamlit caches provider calls for 10–60 minutes, depending on the feed. When
 
 ## Render deployment
 
-### Optional OpenAI suggestions
+### AI guidance
 
-Set `OPENAI_API_KEY` in the server environment or in the private `.streamlit/secrets.toml` to enable **AI guidance** for a selected stock. On Render, add it as a secret environment variable. The default model is `gpt-4.1-mini`; set the `OPENAI_MODEL` environment variable to use another accessible model. API usage can incur charges. The quick research summary, public prices, and news work without a key. For a public deployment, consider who can trigger requests against the server-funded API key.
+**AI guidance** uses the local Ollama model `qwen3:4b-instruct` by default. On Render, configure a private inference endpoint to enable model-generated reports. The quick research summary, public prices, and news work independently of the model. See [inference setup](FINANCIAL_ENGINE.md#runtime-and-deployment).
 
 ### Web service
 
-`render.yaml` configures the Python web service, `/_stcore/health`, custom domain `investoai.in`, and a persistent SQLite disk. It binds Streamlit to Render’s `$PORT`. For an existing Render service, apply the same build/start commands, health check and database path in its settings. Use one instance with the SQLite disk.
+`render.yaml` deploys the `ai-investor/` Streamlit app (the app previewed locally on port 8504). It binds to Render’s `$PORT`, keeps `/_stcore/health`, and configures `investoai.in` and the existing persistent disk. A service configured manually needs the same build and start commands from the blueprint. Use one instance with the SQLite disk.
+
+For hosted AI guidance and headline rankings, set `OLLAMA_URL` to an HTTPS Ollama-compatible service that Render can reach. Use `OLLAMA_API_TOKEN` as a Render secret if the service requires bearer authentication. A localhost Ollama instance on the developer’s PC is separate from the Render host.
 
 Locally the database defaults to `.cache/investo.sqlite3`; override its path with `INVESTO_DB_PATH`. Render’s persistent disk requires a paid service plan. Its ephemeral filesystem can be used for a demo, where workspaces and cached data may disappear on restart or redeploy. See [Render persistent disks](https://render.com/docs/disks) and [custom domain setup](https://render.com/docs/custom-domains) for the account and DNS settings.
 

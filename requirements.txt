@@ -8,3 +8,5 @@ pypdf>=5.0
 pandas>=2.2
 plotly>=6.0
 tzdata>=2025.1
+pydantic>=2.10,<3
+requests>=2.32,<3

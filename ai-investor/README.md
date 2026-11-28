@@ -1,6 +1,6 @@
-# AI Market Research
+# Stock search
 
-A separate US-focused research dashboard. It shows recent Google News search headlines and reported merger and acquisition stories, example market snapshots from Yahoo Finance, and optional Groq-generated educational analysis based on the data returned.
+Search NSE-listed equities by company name or symbol. The selected listing shows its latest available share price, a growth table through five years, charts from one day to the full available history, company headlines, and optional Ollama guidance.
 
 ## Run
 
@@ -9,10 +9,10 @@ python -m pip install -r requirements.txt
 python -m streamlit run streamlit_app.py
 ```
 
-Add `GROQ_API_KEY = "your-key"` to `.streamlit/secrets.toml` or set the environment variable. Secrets are not copied from the original app and are ignored by Git.
+Open the home page or `/india` to search. The app uses the NSE mainboard and SME equity directories when available.
 
-Prices may be delayed. News search results may include rumors, proposed or completed deals, and unrelated articles; check the linked source. Yahoo may block cloud environments. Market snapshots are examples, not a complete screener, and unavailable data is labeled. AI output is educational, may be inaccurate, and is not personalized financial advice. Mutual fund minimums, fees and fractional-share availability must be checked with a broker.
+**Top stocks** shows buy and sell-or-avoid research cases with a reason for each stock. Buy cases require growing annual profit, a P/E of 30 or less, and positive headline tone. Sell-or-avoid cases require shrinking annual profit or a P/E over 30, along with negative headline tone. The lists cover the app’s tracked NSE companies.
 
-## India stock suggestions
+**Why it moved** compares the latest completed daily close with the previous session, the same-session NIFTY 50 move and recent volume. The evidence window ends at the close, so later headlines do not appear as possible drivers.
 
-Select **India stock dashboard** in the sidebar to filter the NSE sector lists by sector, share price, P/E, annual revenue and profit growth, and ROE. The app shows up to 12 qualifying companies ranked by annual profit growth, with lower P/E breaking ties. Select a stock to see its growth table, company details, chart, and company news. Chart ranges run from 1D to 1Y. Set `OPENAI_API_KEY` in the environment or private Streamlit secrets for optional AI guidance.
+**News** can summarize headline and NSE filing excerpts and label their tone. **Financial reports** explains available quarterly or annual statement figures and links to NSE filings. **AI guidance** supports company questions, a fundamentals comparison, a screener that previews interpreted filters before applying them to tracked NSE stocks, and RBI, FII/DII and sector context. These local AI tools use Ollama with `qwen3:4b-instruct` by default.

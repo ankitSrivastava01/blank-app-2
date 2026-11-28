@@ -397,7 +397,8 @@ def fundamentals(symbol, alias=""):
         except Exception:
             info = {}
         statements = {}
-        for key, method in [("income", ticker.get_income_stmt), ("balance", ticker.get_balance_sheet)]:
+        for key, method in [("income", ticker.get_income_stmt), ("balance", ticker.get_balance_sheet),
+                            ("cashflow", ticker.get_cash_flow)]:
             try:
                 statements[key] = method(freq="yearly", pretty=True)
             except Exception:
@@ -409,6 +410,8 @@ def fundamentals(symbol, alias=""):
         fiscal = periods[0] if periods else None
         prior = periods[1] if len(periods) > 1 and 300 <= (fiscal - periods[1]).days <= 430 else None
         balance_period = max(balance.columns, default=None)
+        cashflow = statements["cashflow"]
+        cashflow_period = max(cashflow.columns, default=None)
         revenue = statement_value(income, fiscal, "Total Revenue", "Operating Revenue")
         net = statement_value(income, fiscal, "Net Income", "Net Income Common Stockholders")
         ebit = statement_value(income, fiscal, "EBIT")
@@ -427,7 +430,11 @@ def fundamentals(symbol, alias=""):
         return dict(sector=info.get("sector") or "Unclassified", currency=currency,
                     fiscal=fiscal.date().isoformat() if fiscal is not None else None,
                     balance_date=balance_period.date().isoformat() if balance_period is not None else None,
+                    cashflow_date=cashflow_period.date().isoformat() if cashflow_period is not None else None,
                     metrics={"P/E (TTM)": number(info.get("trailingPE")), "EPS (TTM)": number(info.get("trailingEps")),
+                             "P/B": number(info.get("priceToBook")),
+                             "Operating cash flow (annual)": statement_value(cashflow, cashflow_period, "Operating Cash Flow"),
+                             "Free cash flow (annual)": statement_value(cashflow, cashflow_period, "Free Cash Flow"),
                              "ROE (%)": roe * 100 if roe is not None else None,
                              "ROCE (%)": 100 * ebit / capital if ebit is not None and capital and capital > 0 else None,
                              "Debt (annual)": debt, "Revenue (annual)": revenue, "Net profit (annual)": net,

@@ -1,7 +1,6 @@
 [server]
 headless = true
-enableCORS = false
-enableXsrfProtection = false
+fileWatcherType = "none"
 
 [client]
 showErrorDetails = false

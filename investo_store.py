@@ -3,12 +3,13 @@
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import BoundedSemaphore
 
@@ -32,14 +33,21 @@ CREATE TABLE IF NOT EXISTS watchlist (
     direction TEXT CHECK(direction IN ('At or above', 'At or below')),
     target REAL CHECK(target > 0), PRIMARY KEY(owner, symbol)
 );
+CREATE TABLE IF NOT EXISTS screener_preferences (
+    owner TEXT NOT NULL REFERENCES workspaces(owner),
+    screener TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(owner, screener)
+);
 CREATE INDEX IF NOT EXISTS purchases_owner ON purchases(owner);
 """
 PASSWORD_HASH_SLOT = BoundedSemaphore()
+RESEARCH_REFRESH_AGE = timedelta(days=12)
+LOG = logging.getLogger(__name__)
 
 
 @contextmanager
 def database():
-    path = Path(os.getenv("INVESTO_DB_PATH", ".cache/investo.sqlite3"))
+    default_path = Path(__file__).resolve().parent / ".cache" / "investo.sqlite3"
+    path = Path(os.getenv("INVESTO_DB_PATH", default_path))
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
@@ -62,6 +70,29 @@ def snapshot(name, payload=None):
             return payload, fetched
         row = db.execute("SELECT payload, fetched FROM snapshots WHERE name=?", (name,)).fetchone()
         return (json.loads(row["payload"]), row["fetched"]) if row else (None, None)
+
+
+def fresh_research_snapshot(name):
+    try:
+        payload, fetched = snapshot(name)
+        if fetched and datetime.now(timezone.utc) - datetime.fromisoformat(fetched) < RESEARCH_REFRESH_AGE:
+            return payload, fetched
+    except (OSError, sqlite3.Error, ValueError):
+        LOG.warning("Could not read research snapshot %s", name)
+    return None, None
+
+
+def refresh_research_snapshot(name, load, is_usable=bool):
+    payload, fetched = fresh_research_snapshot(name)
+    if fetched:
+        return payload
+    payload = load()
+    if is_usable(payload):
+        try:
+            snapshot(name, payload)
+        except (OSError, sqlite3.Error, ValueError):
+            LOG.warning("Could not save research snapshot %s", name)
+    return payload
 
 
 def private_owner(code):
@@ -155,3 +186,23 @@ def save_watch(owner, symbol, alias, name, direction, target):
 def remove_watch(owner, symbol):
     with database() as db:
         db.execute("DELETE FROM watchlist WHERE owner=? AND symbol=?", (owner, symbol))
+
+
+def add_watch(owner, symbol, alias, name):
+    with database() as db:
+        db.execute("""INSERT INTO watchlist (owner, symbol, alias, name) VALUES (?, ?, ?, ?)
+                      ON CONFLICT(owner, symbol) DO NOTHING""", (owner, symbol, alias, name))
+
+
+def screener_preferences(owner, screener):
+    with database() as db:
+        row = db.execute("SELECT payload FROM screener_preferences WHERE owner=? AND screener=?",
+                         (owner, screener)).fetchone()
+    return json.loads(row["payload"]) if row else {}
+
+
+def save_screener_preferences(owner, screener, preferences):
+    with database() as db:
+        db.execute("""INSERT INTO screener_preferences VALUES (?, ?, ?)
+                      ON CONFLICT(owner, screener) DO UPDATE SET payload=excluded.payload""",
+                   (owner, screener, json.dumps(preferences, allow_nan=False)))

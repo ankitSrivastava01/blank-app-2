@@ -14,9 +14,14 @@ import streamlit as st
 import yfinance as yf
 from groq import Groq
 
+import investo_data
+import penny_data
+from investo_news import NEWS_AGE, recent_news, show_news_brief
+from investo_store import refresh_research_snapshot
 from market_data import number, yahoo_session
 from news_ranking import buy_sell_cases, rank_headlines
 from ollama_guidance import model_name, submit_guidance, submit_task
+from penny_ui import SESSION_WATCHLIST, render_company_details
 from stock_intelligence import FILTER_FIELDS, headline_payload, interpret_screen, price_movement, summarize_headlines
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -24,6 +29,7 @@ BENCHMARKS = {"NIFTY 50": "^NSEI", "SENSEX": "^BSESN", "BANK NIFTY": "^NSEBANK"}
 BROKERS = {"Groww": "https://groww.in/login", "Zerodha Kite": "https://kite.zerodha.com/",
            "Upstox": "https://pro.upstox.com/login"}
 NSE_RESULTS = "https://www.nseindia.com/companies-listing/corporate-filings-financial-results"
+NSE_ANNOUNCEMENTS = "https://www.nseindia.com/companies-listing/corporate-filings-announcements"
 NSE_FLOWS = "https://www.nseindia.in/reports/fii-dii"
 RBI_RELEASES = "https://www.rbi.org.in/scripts/FS_PressRelease.aspx"
 
@@ -48,10 +54,10 @@ def price_history(symbol, period, interval="1d"):
 
 
 @st.cache_data(ttl=900, show_spinner=False)
-def headlines(query, lookback_hours=48):
+def headlines(query, lookback_hours=48, region="IN"):
     try:
         response = yahoo_session().get("https://news.google.com/rss/search",
-                                       params={"q": query, "hl": "en-IN", "gl": "IN", "ceid": "IN:en"}, timeout=8)
+                                       params={"q": query, "hl": f"en-{region}", "gl": region, "ceid": f"{region}:en"}, timeout=8)
         response.raise_for_status()
         if b"<!DOCTYPE" in response.content.upper() or b"<!ENTITY" in response.content.upper():
             return None
@@ -72,11 +78,11 @@ def headlines(query, lookback_hours=48):
     return sorted(rows, key=lambda row: row[2], reverse=True)[:10]
 
 
-def show_headlines(rows):
+def show_headlines(rows, empty_message="No matching items were found."):
     if rows is None:
         st.info("The news feed is temporarily unavailable.")
     elif not rows:
-        st.caption("No matching headlines from the past 48 hours.")
+        st.caption(empty_message)
     else:
         for title, publisher, published, url in rows:
             st.text(title)
@@ -167,8 +173,15 @@ def show_market_movers():
                 st.dataframe(matches.round({change: 2}), hide_index=True, width="stretch")
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
 def financials(symbol):
+    return refresh_research_snapshot(
+        f"ai-investor:financials:{symbol}", lambda: fetch_financials(symbol),
+        is_usable=lambda metrics: any(value is not None for value in metrics.values()),
+    )
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_financials(symbol):
     ticker = yf.Ticker(f"{symbol}.NS", session=yahoo_session())
     try:
         info = ticker.get_info() or {}
@@ -222,33 +235,27 @@ def latest_stock_price(symbol):
     return (number(close.iloc[-1]), close.index[-1].date().isoformat()) if len(close) else (None, None)
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False)
+def stock_directory(exchange):
+    feeds, rows = investo_data.directory(exchange)
+    available = [feed for feed in feeds if feed["data"] and feed["fetched"]]
+    if not available:
+        if exchange == "NSE":
+            rows = [dict(symbol=symbol, name=name, exchange="NSE", isin="")
+                    for companies in SECTORS.values() for symbol, name in companies.items()]
+            return rows, "Tracked stocks · NSE directory unavailable"
+        return [], "BSE directory unavailable"
+    sources = []
+    for feed in available:
+        as_of = datetime.fromisoformat(feed["fetched"]).astimezone(IST).date()
+        cached = "cached " if feed["stale"] else ""
+        sources.append(f"{feed['source']} ({cached}{as_of:%d %b %Y})")
+    return rows, " · ".join(sources)
+
+
 def nse_stock_directory():
-    paths = {"Mainboard": "content/equities/EQUITY_L.csv", "SME": "emerge/corporates/content/SME_EQUITY_L.csv"}
-    listings, available = {}, []
-    for segment, path in paths.items():
-        try:
-            response = yahoo_session().get(f"https://nsearchives.nseindia.com/{path}", timeout=6)
-            response.raise_for_status()
-            frame = pd.read_csv(BytesIO(response.content), dtype="string")
-            frame.columns = frame.columns.str.strip().str.upper().str.replace("_", " ")
-            frame = frame.rename(columns={old: new for old, new in (("ISIN", "ISIN NUMBER"), ("COMPANY NAME", "NAME OF COMPANY"))
-                                          if new not in frame.columns})
-            frame["SYMBOL"] = frame["SYMBOL"].str.strip()
-            frame["NAME OF COMPANY"] = frame["NAME OF COMPANY"].str.strip()
-            isin = frame["ISIN NUMBER"].str.strip()
-            valid = (isin.str.fullmatch(r"INE[A-Z0-9]{4}01[A-Z0-9]{3}", na=False)
-                     & frame["SYMBOL"].str.fullmatch(r"[A-Z0-9&._-]{1,35}", na=False)
-                     & frame["NAME OF COMPANY"].fillna("").ne(""))
-            rows = {symbol: name for symbol, name in frame.loc[valid, ["SYMBOL", "NAME OF COMPANY"]].itertuples(index=False, name=None)}
-            if rows:
-                listings.update(rows)
-                available.append(segment)
-        except Exception:
-            continue
-    if not listings:
-        return {symbol: name for companies in SECTORS.values() for symbol, name in companies.items()}, "Tracked stocks · exchange directory unavailable"
-    return listings, "NSE · " + " and ".join(available)
+    rows, source = stock_directory("NSE")
+    return {row["symbol"]: row["name"] for row in rows}, source
 
 
 def price_sector_filters(key):
@@ -260,28 +267,33 @@ def price_sector_filters(key):
     return selected, minimum, maximum
 
 
-def filtered_listings(listings, sector, minimum, maximum, movement):
-    if sector != "All sectors":
-        listings = {symbol: name for symbol, name in listings.items() if symbol in SECTORS[sector]}
-    if not (minimum or maximum or movement != "Any move"):
-        return listings, None
-    date, prices = market_movers()
+def matching_price_ids(prices, minimum, maximum, movement):
     if prices.empty:
-        return {}, None
+        return set()
     close, change = prices["Close (₹)"], prices["Daily change (%)"]
     valid = close.ge(minimum)
     if maximum:
         valid &= close.le(maximum)
     if movement != "Any move":
         valid &= {"Gainers": change.gt(0), "Losers": change.lt(0), "Unchanged": change.eq(0)}[movement]
-    matched = set(prices.loc[valid, "Symbol"])
-    return {symbol: name for symbol, name in listings.items() if symbol in matched}, date
+    return set(prices.loc[valid, "Symbol"])
+
+
+def bse_search_prices(config):
+    if config is None:
+        return {}, None
+    feed = penny_data.listings(config, "BSE")
+    return {row["id"]: row | {"feed_source": feed["source"], "fetched": feed["fetched"],
+                              "stale": bool(feed["stale"] or row["provider_stale"])}
+            for row in feed["data"] or [] if not row["demo"]}, feed["source"]
 
 
 def stock_search():
-    st.title("Stock search")
-    listings, source = nse_stock_directory()
+    st.header("Stock search")
+    st.caption("Find NSE and BSE companies by name, symbol or BSE scrip code.")
+    search_panel = st.container(border=True)
     with st.expander("Filters"):
+        exchange = st.selectbox("Exchange", ["All exchanges", *penny_data.EXCHANGES])
         sector, minimum, maximum = price_sector_filters("india_search")
         movement = st.selectbox("Daily move", ["Any move", "Gainers", "Losers", "Unchanged"])
         if sector != "All sectors":
@@ -289,21 +301,80 @@ def stock_search():
     if maximum and maximum < minimum:
         st.error("Maximum price must be at least the minimum price.")
         return
-    listings, price_date = filtered_listings(listings, sector, minimum, maximum, movement)
+    nse, nse_source = stock_directory("NSE") if exchange != "BSE" or sector != "All sectors" else ([], None)
+    bse, bse_source = stock_directory("BSE") if exchange != "NSE" else ([], None)
+    if sector != "All sectors":
+        nse = [row for row in nse if row["symbol"] in SECTORS[sector]]
+        sector_isins = {row["isin"] for row in nse if row["isin"]}
+        bse = [row for row in bse if row["isin"] in sector_isins]
+    if exchange == "BSE":
+        nse, nse_source = [], None
+
+    bse_prices = {}
+    if minimum or maximum or movement != "Any move":
+        if nse:
+            session, prices = market_movers()
+            matching_nse = matching_price_ids(prices, minimum, maximum, movement)
+            nse = [row for row in nse if row["symbol"] in matching_nse]
+            st.caption(f"NSE price filters use the closing report for {session}." if session else "NSE closing report unavailable.")
+        if bse:
+            bse_prices, quote_source = bse_search_prices(search_market_provider())
+            prices = pd.DataFrame([{"Symbol": code, "Close (₹)": row["price"], "Daily change (%)": row["change_pct"]}
+                                   for code, row in bse_prices.items()])
+            matching_bse = matching_price_ids(prices, minimum, maximum, movement)
+            bse = [row for row in bse if row["code"] in matching_bse]
+            st.caption(f"BSE price filters use {quote_source}." if bse_prices else "BSE prices are unavailable for these filters.")
+
+    listings = {(row["exchange"], row.get("code") or row["symbol"]): row for row in [*nse, *bse]}
     if not listings:
-        st.info("No listings matched the filters with the available price data.")
+        search_panel.info("No listings matched the filters with the available price data.")
+        show_directory_sources(nse_source, bse_source)
         return
-    picked = st.selectbox("Company or symbol", sorted(listings), index=None,
-                          format_func=lambda symbol: f"{symbol} · {listings[symbol]}",
-                          placeholder="Search NSE-listed companies")
-    st.caption(f"{len(listings):,} listings · {source}")
-    if price_date:
-        st.caption(f"Price and daily move filters use the NSE closing report for {price_date}.")
-    if picked is not None:
-        price, day = latest_stock_price(picked)
-        sector = next((name for name, stocks in SECTORS.items() if picked in stocks), None)
-        stock_details({"Symbol": picked, "Company": listings[picked], "Sector": sector,
-                       "Price (₹)": price, "Price date": day}, search_view=True)
+    def label(key):
+        row = listings[key]
+        identifier = f" · {key[1]}" if key[0] == "BSE" and key[1] != row["symbol"] else ""
+        return f"{row['symbol']} · {row['name']} · {key[0]}{identifier}"
+
+    with search_panel:
+        picked = st.selectbox("Company or symbol", sorted(listings, key=label), index=None,
+                              format_func=label, placeholder="Type a company name or symbol")
+    with st.container(key="directory_counts"):
+        summary = st.columns(3)
+        summary[0].metric("Listings", f"{len(listings):,}", border=True)
+        summary[1].metric("NSE", f"{len(nse):,}", border=True)
+        summary[2].metric("BSE", f"{len(bse):,}", border=True)
+    show_directory_sources(nse_source, bse_source)
+    if picked is None:
+        return
+    row = listings[picked]
+    if picked[0] == "BSE":
+        config = search_market_provider()
+        if config and not bse_prices:
+            bse_prices, _ = bse_search_prices(config)
+        listing = bse_prices.get(row["code"]) or (row | dict(
+            id=row["code"], price=None, market_cap=None, change_pct=None, as_of=None, fetched=None,
+            feed_source="BSE directory", stale=False, delayed=False, demo=False))
+        render_company_details(config, listing, SESSION_WATCHLIST)
+        return
+    symbol = row["symbol"]
+    price, day = latest_stock_price(symbol)
+    sector = next((name for name, stocks in SECTORS.items() if symbol in stocks), None)
+    stock_details({"Symbol": symbol, "Company": row["name"], "Sector": sector,
+                   "Price (₹)": price, "Price date": day}, search_view=True)
+
+
+def search_market_provider():
+    try:
+        return penny_data.provider()
+    except ValueError as exc:
+        st.warning(str(exc))
+        return None
+
+
+def show_directory_sources(*sources):
+    with st.expander("Directory sources"):
+        for source in filter(None, sources):
+            st.caption(source)
 
 
 def stock_filter_panel(shortlist=False):
@@ -421,7 +492,8 @@ def stock_details(stock, *, search_view=False):
     symbol, name = stock["Symbol"], stock["Company"]
     st.subheader(name)
     st.caption(" · ".join(filter(None, ("NSE", symbol, stock["Sector"]))))
-    st.metric("Latest available share price", f"₹{stock['Price (₹)']:,.2f}" if stock["Price (₹)"] is not None else "Unavailable")
+    st.metric("Latest available share price", f"₹{stock['Price (₹)']:,.2f}" if stock["Price (₹)"] is not None else "N/A",
+              border=True)
     if stock["Price date"]:
         st.caption(f"Price date {stock['Price date']}")
     if not search_view:
@@ -433,7 +505,7 @@ def stock_details(stock, *, search_view=False):
         st.write(stock["Why it qualified"])
     if "1M smoothness (%)" in stock:
         st.caption(f"Recovery match · 1M smoothness {stock['1M smoothness (%)']:.1f}%")
-    views = ["Growth analysis", "Chart", "Why it moved", "News", "Financial reports", "AI guidance"]
+    views = ["Growth analysis", "Chart", "Why it moved", "Company news", "Financial reports", "AI guidance"]
     if not search_view:
         views.insert(1, "Company details")
     view = st.segmented_control("Stock details", views,
@@ -463,7 +535,7 @@ def stock_details(stock, *, search_view=False):
             st.table(pd.DataFrame(price_growth(history["Close"].dropna(), extended=True)).set_index("Period"))
     elif view == "Why it moved":
         movement_view(stock)
-    elif view == "News":
+    elif view == "Company news":
         company_news_view(stock)
     elif view == "Financial reports":
         financial_report_view(stock)
@@ -602,23 +674,36 @@ def movement_view(stock):
 
 @st.fragment(run_every=2)
 def company_news_view(stock):
-    stories = news_for_rank(stock)
-    filings = company_disclosures(stock)
-    with st.expander("Company announcements", expanded=bool(filings)):
-        show_headlines(filings)
-        st.link_button("NSE company announcements", "https://www.nseindia.com/companies-listing/corporate-filings-announcements")
-    recent = sorted(stories + filings, key=lambda row: row[2], reverse=True)[:5]
+    st.markdown("#### Company news")
+    stories = company_press_headlines(stock)
+    press = recent_news(stories or [])
+    filings = recent_news(company_disclosures(stock))
+    recent = recent_news(press + filings)
+    if stories is None and not recent:
+        st.info("The news feed is temporarily unavailable.")
+    else:
+        show_news_brief(recent)
     if recent:
-        item = st.selectbox("News to analyze", [None, *range(len(recent))],
-                            format_func=lambda index: "Recent headlines and announcements" if index is None else recent[index][0])
-        selected = recent if item is None else [recent[item]]
-        st.caption("Ollama summarizes the selected headlines or filing excerpts and labels their tone.")
-        render_guidance(f"news-summary:{stock['Symbol']}", selected, "Summarize news with Ollama", task=summarize_headlines)
-    show_headlines(stories)
+        recent = recent[:5]
+        item = st.selectbox("Summarize", [None, *range(len(recent))],
+                            format_func=lambda index: "Latest headlines and announcements" if index is None else recent[index][0])
+        selection = recent if item is None else [recent[item]]
+        render_guidance(f"news-summary:{stock['Symbol']}", selection, "Generate AI news summary", task=summarize_headlines)
+    with st.expander("News sources", expanded=bool(press)):
+        show_headlines(None if stories is None else press, "No matching press headlines from the past seven days.")
+    with st.expander("NSE announcements"):
+        show_headlines(filings, "No matching NSE announcements from the past seven days.")
+        st.link_button("Search NSE announcements", NSE_ANNOUNCEMENTS)
+
+
+def statement_figures(symbol, frequency):
+    return refresh_research_snapshot(
+        f"ai-investor:statements:{symbol}:{frequency}", lambda: fetch_statement_figures(symbol, frequency),
+    )
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def statement_figures(symbol, frequency):
+def fetch_statement_figures(symbol, frequency):
     try:
         ticker = yf.Ticker(f"{symbol}.NS", session=yahoo_session())
         income = ticker.get_income_stmt(freq=frequency, pretty=True)
@@ -629,9 +714,9 @@ def statement_figures(symbol, frequency):
     except Exception:
         cash = pd.DataFrame()
     output = []
-    for period in sorted(income.columns, reverse=True)[:4]:
+    for period in sorted(income.columns, reverse=True)[:8]:
         row = {"Period ended": period.date().isoformat()}
-        for label, frame in [("Total Revenue", income), ("Net Income", income), ("EBIT", income),
+        for label, frame in [("Total Revenue", income), ("Net Income", income), ("Operating Income", income), ("EBIT", income),
                              ("Diluted EPS", income), ("Operating Cash Flow", cash), ("Free Cash Flow", cash)]:
             row[label] = number(frame.at[label, period]) if label in frame.index and period in frame.columns else None
         output.append(row)
@@ -827,15 +912,24 @@ def shortlist_guidance(rows):
     render_guidance("india_ollama_shortlist", evidence, "Explain shortlist with Ollama")
 
 
-def news_for_rank(row):
+def company_press_headlines(row):
     def normalize(text):
         return " ".join(re.findall(r"\w+", text.casefold()))
 
     company = re.sub(r"\s+(?:limited|ltd)$", "", normalize(row["Company"]))
     symbol = re.compile(rf"(?<![\w]){re.escape(row['Symbol'])}(?![\w])")
-    headlines = company_news(row["Company"], lookback_hours=168) or []
-    return [item for item in headlines if (company and f" {company} " in f" {normalize(item[0].removesuffix(' - ' + item[1]))} ")
+    name = re.sub(r'\s+(?:limited|ltd\.?)$', "", row["Company"], flags=re.I).replace('"', "")
+    exchange = row.get("Exchange", "NSE")
+    query = f'("{name}" OR "{row["Symbol"]}") ({exchange} OR stock OR shares) when:{NEWS_AGE.days}d'
+    stories = headlines(query, lookback_hours=NEWS_AGE.days * 24, region=row.get("Region", "IN"))
+    if stories is None:
+        return None
+    return [item for item in stories if (company and f" {company} " in f" {normalize(item[0].removesuffix(' - ' + item[1]))} ")
             or symbol.search(item[0].removesuffix(" - " + item[1]))]
+
+
+def news_for_rank(row):
+    return company_press_headlines(row) or []
 
 
 @st.fragment(run_every=2)

@@ -18,7 +18,7 @@ import pandas as pd
 import streamlit as st
 import yfinance as yf
 
-from investo_store import snapshot
+from investo_store import fresh_research_snapshot, snapshot
 from market_data import number, yahoo_session
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -54,7 +54,12 @@ def result(data=None, source="Unavailable", fetched=None, stale=False):
     return dict(data=data, source=source, fetched=fetched, stale=stale)
 
 
-def last_good(key, providers, max_days):
+def last_good(key, providers, max_days, *, reuse_research=False):
+    if reuse_research:
+        cached, fetched = fresh_research_snapshot(key)
+        if cached is not None:
+            return result(cached["data"], cached["source"], fetched)
+
     for source, load in providers:
         try:
             data = load()
@@ -99,7 +104,7 @@ def equity_directory(rows, minimum):
 
 def nse_directory(segment):
     path = "/content/equities/EQUITY_L.csv" if segment == "Mainboard" else "/emerge/corporates/content/SME_EQUITY_L.csv"
-    reader = csv.DictReader(StringIO(get(NSE + path).content.decode("utf-8-sig", errors="replace")))
+    reader = csv.DictReader(StringIO(get("https://archives.nseindia.com" + path).content.decode("utf-8-sig", errors="replace")))
     rows = []
     for raw in reader:
         row = {k.strip().upper().replace("_", " "): (v or "").strip() for k, v in raw.items() if k is not None}
@@ -124,16 +129,18 @@ def broker_directory(exchange):
                              for r in json.loads(content) if r.get("segment") == f"{exchange}_EQ"), 500)
 
 
-@st.cache_data(ttl=900, max_entries=2, show_spinner=False)
 def directory(exchange):
     if exchange == "BSE":
         feeds = [last_good("directory:BSE", [("BSE active equities", bse_directory),
-                                            ("Upstox · BSE tradable instruments", lambda: broker_directory("BSE"))], 30)]
+                                            ("Upstox · BSE tradable instruments", lambda: broker_directory("BSE"))], 30,
+                           reuse_research=True)]
     else:
-        feeds = [last_good(f"directory:NSE:{segment}", [(f"NSE {segment} equities", lambda: nse_directory(segment))], 30)
+        feeds = [last_good(f"directory:NSE:{segment}", [(f"NSE {segment} equities", lambda: nse_directory(segment))],
+                           30, reuse_research=True)
                  for segment in ("Mainboard", "SME")]
         if any(feed["data"] is None or feed["stale"] for feed in feeds):
-            feeds.append(last_good("directory:NSE:broker", [("Upstox · NSE tradable instruments", lambda: broker_directory("NSE"))], 30))
+            feeds.append(last_good("directory:NSE:broker", [("Upstox · NSE tradable instruments", lambda: broker_directory("NSE"))],
+                                   30, reuse_research=True))
     rows = {}
     for feed in feeds:
         for row in feed["data"] or []:
@@ -223,6 +230,19 @@ def nifty_members():
             raise ValueError("Incomplete index membership")
         return rows
     return last_good("nifty_members", [("NSE Indices · NIFTY 50 constituents", load)], 30)
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def nifty_industries():
+    def load():
+        response = get("https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv")
+        stocks = pd.read_csv(BytesIO(response.content), dtype=str).dropna(subset=["ISIN Code", "Industry"])
+        classified = {isin.strip(): industry.strip() for isin, industry in
+                      stocks[["ISIN Code", "Industry"]].itertuples(index=False, name=None) if industry.strip()}
+        if len(classified) < 450:
+            raise ValueError("Incomplete NIFTY 500 classifications")
+        return classified
+    return last_good("directory:nifty500-industries", [("NSE Indices · NIFTY 500", load)], 30, reuse_research=True)
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -388,7 +408,6 @@ def growth(current, prior):
     return 100 * (current / prior - 1) if current is not None and prior is not None and prior > 0 else None
 
 
-@st.cache_data(ttl=3600, max_entries=300, show_spinner=False)
 def fundamentals(symbol, alias=""):
     def load(provider_symbol):
         ticker = yf.Ticker(provider_symbol, session=yahoo_session())
@@ -441,7 +460,7 @@ def fundamentals(symbol, alias=""):
                              "Revenue growth (%)": growth(revenue, statement_value(income, prior, "Total Revenue", "Operating Revenue")),
                              "Profit growth (%)": growth(net, statement_value(income, prior, "Net Income", "Net Income Common Stockholders"))})
     return last_good(f"fundamentals:{symbol}", [("Yahoo Finance · reported fundamentals", lambda s=s: load(s))
-                     for s in dict.fromkeys(filter(None, (alias, symbol)))], 30)
+                     for s in dict.fromkeys(filter(None, (alias, symbol)))], 30, reuse_research=True)
 
 
 def quote_usable(feed, day):

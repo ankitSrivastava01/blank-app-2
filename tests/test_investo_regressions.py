@@ -5,13 +5,14 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pandas as pd
 
 import investo_data as data
 import investo_store as store
 from investo_analysis import alert_status, position_cost, sentiment, technicals
+from investo_news import recent_news
 
 
 class StorageTests(unittest.TestCase):
@@ -34,6 +35,41 @@ class StorageTests(unittest.TestCase):
             db.execute("UPDATE snapshots SET fetched=? WHERE name='quote'", (expiry,))
         self.assertIsNone(data.last_good("quote", providers[:1], 7)["data"])
 
+    def test_research_snapshot_refreshes_on_access_after_twelve_days(self):
+        load = Mock(return_value={"price": 100})
+        self.assertEqual(store.refresh_research_snapshot("research", load), {"price": 100})
+        self.assertEqual(store.refresh_research_snapshot("research", load), {"price": 100})
+        load.assert_called_once_with()
+
+        with store.database() as db:
+            expiry = (datetime.now(timezone.utc) - timedelta(days=12)).isoformat()
+            db.execute("UPDATE snapshots SET fetched=? WHERE name='research'", (expiry,))
+
+        load.return_value = {}
+        self.assertEqual(store.refresh_research_snapshot("research", load), {})
+        self.assertEqual(store.snapshot("research"), ({"price": 100}, expiry))
+        load.return_value = {"price": 200}
+        self.assertEqual(store.refresh_research_snapshot("research", load), {"price": 200})
+        self.assertEqual(store.refresh_research_snapshot("research", load), {"price": 200})
+        self.assertEqual(load.call_count, 3)
+
+    def test_expired_research_uses_labeled_outage_fallback(self):
+        load = Mock(return_value={"revenue": 100})
+        providers = [("Primary", load)]
+        data.last_good("fundamentals", providers, 30, reuse_research=True)
+        cached = data.last_good("fundamentals", providers, 30, reuse_research=True)
+        load.assert_called_once_with()
+        self.assertFalse(cached["stale"])
+
+        with store.database() as db:
+            expiry = (datetime.now(timezone.utc) - timedelta(days=12)).isoformat()
+            db.execute("UPDATE snapshots SET fetched=? WHERE name='fundamentals'", (expiry,))
+        load.side_effect = ConnectionError("Provider unavailable")
+        self.assertEqual(
+            data.last_good("fundamentals", providers, 30, reuse_research=True),
+            dict(cached, fetched=expiry, stale=True),
+        )
+
     def test_workspace_recovers_purchases_and_prevents_cross_workspace_deletes(self):
         code = store.create_workspace()
         owner = store.unlock_workspace(code)
@@ -54,6 +90,21 @@ class StorageTests(unittest.TestCase):
 
 
 class ResearchTests(unittest.TestCase):
+    def test_news_brief_uses_recent_unique_headlines(self):
+        now = datetime(2026, 11, 20, tzinfo=timezone.utc)
+        latest = now - timedelta(hours=1)
+        rows = [
+            ("Example wins contract", "Second publisher", now - timedelta(days=1), "https://example.com/duplicate"),
+            ("Example reports earnings", "First publisher", now - timedelta(days=2), "https://example.com/earnings"),
+            ("Example wins contract - First publisher", "First publisher", latest, "https://example.com/order"),
+            ("Old report", "First publisher", now - timedelta(days=8), "https://example.com/old"),
+            ("Undated report", "First publisher", None, "https://example.com/undated"),
+        ]
+        self.assertEqual(recent_news(rows, now=now), [
+            ("Example wins contract", "First publisher", latest, "https://example.com/order"),
+            rows[1],
+        ])
+
     def test_indicators_respect_warmup_and_flat_market(self):
         frame = technicals(pd.DataFrame({"Close": [100.0] * 205}))
         self.assertTrue(pd.isna(frame.iloc[13]["RSI 14"]))

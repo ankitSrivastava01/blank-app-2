@@ -1,0 +1,155 @@
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;650;700&display=swap");
+
+[data-testid="stAppViewContainer"] {
+    font-family: "Geist", system-ui, sans-serif;
+}
+
+[data-testid="stMainBlockContainer"] {
+    max-width: 83rem;
+    padding-top: 3.75rem;
+    padding-bottom: 4.5rem;
+}
+
+.investo-masthead {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.1rem 1.4rem;
+    border: 1px solid #293c50;
+    border-radius: 1rem;
+    background: linear-gradient(110deg, #162738 0%, #111d2e 60%, #112c31 100%);
+}
+
+.investo-masthead h1 {
+    margin: 0;
+    padding: 0;
+    color: #f3f8fe;
+    font-size: clamp(1.75rem, 4vw, 2.4rem);
+    letter-spacing: -0.06em;
+    line-height: 1.1;
+}
+
+.investo-masthead p {
+    margin: 0.3rem 0 0;
+    color: #adbdce;
+    font-size: 0.9rem;
+}
+
+.investo-mark {
+    display: flex;
+    flex: 0 0 3rem;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 0.18rem;
+    height: 3rem;
+    padding: 0.67rem;
+    border-radius: 0.75rem;
+    background: #61dfc0;
+}
+
+.investo-mark i {
+    width: 0.31rem;
+    height: 36%;
+    border-radius: 0.1rem;
+    background: #0c302d;
+}
+
+.investo-mark i:nth-child(2) { height: 64%; }
+.investo-mark i:nth-child(3) { height: 100%; }
+
+.investo-exchanges {
+    margin-left: auto;
+    padding-left: 1.25rem;
+    border-left: 1px solid #3a5260;
+    color: #a6ebdc;
+    white-space: nowrap;
+    font-size: 0.8rem;
+    font-weight: 650;
+    letter-spacing: 0.07em;
+}
+
+.st-key-market_nav button {
+    min-height: 2.65rem;
+    padding-inline: 0.95rem;
+    white-space: nowrap;
+}
+
+.st-key-market_nav button[aria-checked="true"] {
+    border-color: #61dfc0;
+    background-color: #183833;
+    color: #9ff1de;
+}
+
+[data-testid="stHeading"] h2,
+[data-testid="stHeading"] h3 {
+    letter-spacing: -0.045em;
+}
+
+[data-testid="stMetricValue"] {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.045em;
+}
+
+[data-testid="stDataFrame"] {
+    overflow: hidden;
+    border-radius: 0.65rem;
+}
+
+@media (max-width: 640px) {
+    [data-testid="stMainBlockContainer"] {
+        padding: 3.5rem 0.85rem 3rem;
+    }
+
+    .investo-masthead {
+        gap: 0.7rem;
+        padding: 1rem;
+    }
+
+    .investo-exchanges {
+        padding-left: 0.6rem;
+        font-size: 0.7rem;
+    }
+
+    .st-key-market_nav button {
+        min-height: 2.5rem;
+        padding-inline: clamp(0.4rem, 2vw, 0.65rem);
+    }
+
+    .st-key-market_nav [role="radiogroup"] {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.35rem;
+        width: 100%;
+    }
+
+    .st-key-market_nav [role="radiogroup"] > button {
+        width: 100%;
+        margin: 0;
+        border-radius: 0.55rem;
+    }
+
+    :is(.st-key-directory_counts, .st-key-recovery_counts, .st-key-quote_filters)
+    [data-testid="stHorizontalBlock"] {
+        display: grid;
+        gap: 0.65rem;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    :is(.st-key-directory_counts, .st-key-recovery_counts, .st-key-quote_filters)
+    [data-testid="stColumn"] {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .st-key-quote_filters [data-testid="stHorizontalBlock"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .st-key-quote_filters [data-testid="stColumn"]:first-child {
+        grid-column: 1 / -1;
+    }
+
+    :is(.st-key-directory_counts, .st-key-recovery_counts) [data-testid="stMetricValue"] {
+        font-size: clamp(1.35rem, 5.6vw, 1.85rem);
+    }
+}

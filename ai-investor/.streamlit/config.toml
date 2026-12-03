@@ -4,13 +4,20 @@ fileWatcherType = "none"
 
 [client]
 showErrorDetails = false
+toolbarMode = "minimal"
 
 [logger]
 level = "info"
 
 [theme]
 base = "dark"
-primaryColor = "#4fd1c5"
-backgroundColor = "#081a2d"
-secondaryBackgroundColor = "#102c43"
-textColor = "#edf7ff"
+primaryColor = "#61dfc0"
+backgroundColor = "#0a101b"
+secondaryBackgroundColor = "#151f30"
+textColor = "#edf4fb"
+linkColor = "#8de6d1"
+borderColor = "#29384d"
+showWidgetBorder = true
+baseRadius = "0.65rem"
+font = "sans serif"
+chartCategoricalColors = ["#61dfc0", "#7ba9fa", "#d3a0fb", "#f0c16e"]

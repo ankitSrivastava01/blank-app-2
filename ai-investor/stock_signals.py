@@ -286,7 +286,7 @@ def price_groups(metrics):
 
 
 def expected_close_session(now):
-    # Allow time for the end-of-day release and fail closed if that weekday's report is absent.
+    # Allow time for the end-of-day release before expecting that weekday's report.
     day = now.date()
     if now.hour < 17:
         day -= timedelta(days=1)
@@ -417,6 +417,17 @@ def cached_business(company, today):
     return classify_business(company, current, *headline_evidence(recent_news(stories)))
 
 
+def has_verified_recovery(report):
+    return bool(report and report.get("expected_session") and MOMENTUM in report.get("rankings", {})
+                and any(group.get("momentum_covered") for group in report.get("coverage", {}).values()))
+
+
+def verified_recovery_report(report):
+    if has_verified_recovery(report):
+        return report
+    return (report or {}).get("previous_recovery")
+
+
 def precompute_screens(universe, config):
     companies = universe["data"] or []
     now = datetime.now(investo_data.IST)
@@ -443,6 +454,15 @@ def precompute_screens(universe, config):
                          "coverage": coverage, "expected_session": expected_close_session(now),
                          "rankings": {category: [identify(row) for row in ranked_rows(records, category)]
                                       for category in categories}}
+        if config and mode == MODES[1] and not has_verified_recovery(screens[mode]):
+            verified = verified_recovery_report(prior)
+            if verified:
+                screens[mode]["previous_recovery"] = {
+                    key: verified[key] for key in ("updated", "cached_only", "coverage", "expected_session")
+                } | {
+                    "records": [row for row in verified["records"] if MOMENTUM in row["groups"]],
+                    "rankings": {MOMENTUM: verified["rankings"][MOMENTUM]},
+                }
     key = scan_key(config)
     payload, _ = investo_store.snapshot(key, {"universe": universe, "screens": screens})
     read_saved_screen.clear(key)
@@ -487,14 +507,20 @@ def show_signal_screen(snapshot):
     report = (snapshot or {}).get("screens", {}).get(mode)
     if category == MOMENTUM:
         expected_session = expected_close_session(datetime.now(investo_data.IST))
-        st.caption(f"Session {expected_session} · 1Y < 0% · 6M < 0% · 1M > 0% · 1W > 0% · 1D > 0%")
+        st.caption("1Y < 0% · 6M < 0% · 1M > 0% · 1W > 0% · 1D > 0%")
         if (not report or report["cached_only"]) and local_preview_enabled():
             from market_research import show_market_research
             if show_market_research(expected_session):
                 return
-        if not report or report.get("expected_session") != expected_session or category not in report["rankings"]:
-            st.info("No verified closing data is available for this session.")
+        report = verified_recovery_report(report)
+        session = (report or {}).get("expected_session")
+        if not session or session > expected_session:
+            st.info(f"No verified closing data is available for {expected_session}.")
             return
+        if session < expected_session:
+            st.warning(f"Awaiting verified closing data for {expected_session}. Showing saved results from {session} (stale).")
+        else:
+            st.caption(f"Closing session {session}")
     if report is None:
         st.info("No precomputed results are available yet.")
         return
@@ -544,10 +570,10 @@ def show_business_report(report, category, count):
         watch_button(row | {"exchange": "NSE", "id": row["symbol"]})
 
 
-def price_sector_rows(rows, key):
+def price_sector_rows(rows, key, *, currency="₹"):
     if not rows:
         return []
-    sectors = investo_data.nifty_industries()["data"] or {}
+    sectors = (investo_data.nifty_industries()["data"] or {}) if currency == "₹" else {}
     rows = [row | {"sector": row.get("sector") or sectors.get(row.get("isin"))} for row in rows]
     known = sorted({row["sector"] for row in rows if row["sector"]}, key=str.casefold)
     sector_options = ["All sectors", *known]
@@ -567,15 +593,15 @@ def price_sector_rows(rows, key):
         controls = st.columns([1.4, 1, 1])
         sector = controls[0].selectbox("Sector", sector_options, key=f"{key}:sector", help=sector_help)
         minimum = controls[1].selectbox("Minimum price", prices, key=f"{key}:min", accept_new_options=True,
-                                        format_func=lambda value: f"₹{value}", help="Enter a multiple of ₹5.")
+                                        format_func=lambda value: f"{currency}{value}", help=f"Enter a multiple of {currency}5.")
         maximum = controls[2].selectbox("Maximum price", [None, *prices], key=f"{key}:max", accept_new_options=True,
-                                        format_func=lambda value: "No limit" if value is None else f"₹{value}",
-                                        help="Enter a multiple of ₹5.")
+                                        format_func=lambda value: "No limit" if value is None else f"{currency}{value}",
+                                        help=f"Enter a multiple of {currency}5.")
     try:
-        minimum = price_limit(minimum) or 0
-        maximum = price_limit(maximum)
+        minimum = price_limit(minimum, currency) or 0
+        maximum = price_limit(maximum, currency)
     except ValueError:
-        st.error("Enter a non-negative multiple of ₹5.")
+        st.error(f"Enter a non-negative multiple of {currency}5.")
         return []
     if maximum is not None and maximum < minimum:
         st.error("Maximum price must be at least the minimum price.")
@@ -589,10 +615,10 @@ def price_sector_rows(rows, key):
     ]
 
 
-def price_limit(value):
+def price_limit(value, currency="₹"):
     if value is None:
         return None
-    amount = int(str(value).strip().removeprefix("₹").replace(",", ""))
+    amount = int(str(value).strip().removeprefix(currency).replace(",", ""))
     if amount < 0 or amount % 5:
         raise ValueError("Invalid price")
     return amount

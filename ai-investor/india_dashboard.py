@@ -4,19 +4,19 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from email.utils import parsedate_to_datetime
+from hashlib import sha256
 from io import BytesIO
-from urllib.parse import urlsplit
-from xml.etree import ElementTree
 
 import pandas as pd
 import streamlit as st
 import yfinance as yf
 from groq import Groq
 
+from daily_news import (channel_rows, company_media, google_news, market_news, nse_announcements, show_refresh_time,
+                        stored_headlines, track_company)
 import investo_data
 import penny_data
-from investo_news import NEWS_AGE, recent_news, show_news_brief
+from investo_news import recent_news, show_news_brief
 from investo_store import refresh_research_snapshot
 from market_data import number, yahoo_session
 from news_ranking import buy_sell_cases, rank_headlines
@@ -53,29 +53,14 @@ def price_history(symbol, period, interval="1d"):
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=900, show_spinner=False)
 def headlines(query, lookback_hours=48, region="IN"):
-    try:
-        response = yahoo_session().get("https://news.google.com/rss/search",
-                                       params={"q": query, "hl": f"en-{region}", "gl": region, "ceid": f"{region}:en"}, timeout=8)
-        response.raise_for_status()
-        if b"<!DOCTYPE" in response.content.upper() or b"<!ENTITY" in response.content.upper():
-            return None
-        items = ElementTree.fromstring(response.content).findall("./channel/item")
-    except Exception:
+    key = sha256(query.encode()).hexdigest()[:24]
+    feed = stored_headlines(f"{region}:search:{key}", lambda: google_news(query, region))
+    rows = channel_rows(feed)
+    if rows is None:
         return None
     cutoff = datetime.now(timezone.utc) - timedelta(hours=lookback_hours)
-    rows = []
-    for item in items[:30]:
-        try:
-            published = parsedate_to_datetime(item.findtext("pubDate", "")).astimezone(timezone.utc)
-        except (ValueError, TypeError):
-            continue
-        url = item.findtext("link", "")
-        parts = urlsplit(url)
-        if published >= cutoff and parts.scheme == "https" and parts.hostname == "news.google.com":
-            rows.append((item.findtext("title", "Untitled"), item.findtext("source", "Google News"), published, url))
-    return sorted(rows, key=lambda row: row[2], reverse=True)[:10]
+    return [row for row in rows if row[2] >= cutoff][:10]
 
 
 def show_headlines(rows, empty_message="No matching items were found."):
@@ -88,6 +73,14 @@ def show_headlines(rows, empty_message="No matching items were found."):
             st.text(title)
             st.caption(f"{publisher} · {published:%d %b %Y %H:%M UTC}")
             st.link_button("Read source", url)
+
+
+def show_news_channels(feeds):
+    for label, feed in feeds.items():
+        with st.expander(label, expanded=True):
+            show_refresh_time(feed)
+            rows = channel_rows(feed)
+            show_headlines(rows[:8] if rows is not None else None, "No recent items in this feed.")
 
 
 def classify(rows, client):
@@ -347,6 +340,7 @@ def stock_search():
     if picked is None:
         return
     row = listings[picked]
+    track_company({"region": "IN", "exchange": row["exchange"], "symbol": row["symbol"], "name": row["name"]})
     if picked[0] == "BSE":
         config = search_market_provider()
         if config and not bse_prices:
@@ -589,44 +583,8 @@ def recovery_metrics(close):
         "1M smoothness (%)": min(100.0, float(100 * abs(recent.iloc[-1] - recent.iloc[0]) / distance))}
 
 
-@st.cache_data(ttl=1200, show_spinner=False)
-def official_headlines(url, domain, publisher, query=""):
-    try:
-        response = yahoo_session().get(url, timeout=6)
-        response.raise_for_status()
-        raw = response.content
-        if len(raw) > 2_000_000 or re.search(rb"<!\s*(?:DOCTYPE|ENTITY)", raw, re.I):
-            return []
-        items = ElementTree.fromstring(raw).findall(".//item")
-    except Exception:
-        return []
-    rows = []
-    for item in items[:150]:
-        link = item.findtext("link", "").strip()
-        target = urlsplit(link)
-        host = target.hostname or ""
-        if target.scheme != "https" or not (host == domain or host.endswith("." + domain)):
-            continue
-        title = item.findtext("title", "").strip()
-        description = " ".join(re.sub(r"<[^>]+>", " ", item.findtext("description", "")).split())
-        if query and not re.search(query, title + " " + description, re.I):
-            continue
-        try:
-            published = parsedate_to_datetime(item.findtext("pubDate", ""))
-            if published.tzinfo is None:
-                published = published.replace(tzinfo=IST)
-        except (TypeError, ValueError):
-            continue
-        if title:
-            rows.append((f"{title} — {description[:180]}" if description else title, publisher, published, link))
-    return sorted(rows, key=lambda row: row[2], reverse=True)[:8]
-
-
 def company_disclosures(stock):
-    symbol = re.escape(stock["Symbol"])
-    company = re.escape(re.sub(r"\s+(?:limited|ltd\.?|ltd)$", "", stock["Company"], flags=re.I))
-    return official_headlines("https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml",
-                              "nseindia.com", "NSE announcement", rf"(?<!\w)(?:{symbol}|{company})(?!\w)")
+    return nse_announcements(news_company(stock))
 
 
 def completed_daily(frame):
@@ -675,7 +633,9 @@ def movement_view(stock):
 @st.fragment(run_every=2)
 def company_news_view(stock):
     st.markdown("#### Company news")
-    stories = company_press_headlines(stock)
+    feed = company_media(news_company(stock))
+    stories = channel_rows(feed)
+    show_refresh_time(feed)
     press = recent_news(stories or [])
     filings = recent_news(company_disclosures(stock))
     recent = recent_news(press + filings)
@@ -856,8 +816,8 @@ def institutional_flows():
 
 @st.fragment(run_every=2)
 def market_context_view(stock):
-    rbi = official_headlines("https://www.rbi.org.in/pressreleases_rss.xml", "rbi.org.in", "RBI",
-                             r"monetary policy|repo rate|liquidity|inflation")
+    rbi_feed = market_news("IN")["Reserve Bank of India"]
+    rbi = [row for row in channel_rows(rbi_feed) or [] if re.search(r"monetary policy|repo rate|liquidity|inflation", row[0], re.I)]
     flows = institutional_flows()
     st.link_button("RBI press releases", RBI_RELEASES)
     show_headlines(rbi)
@@ -912,20 +872,15 @@ def shortlist_guidance(rows):
     render_guidance("india_ollama_shortlist", evidence, "Explain shortlist with Ollama")
 
 
-def company_press_headlines(row):
-    def normalize(text):
-        return " ".join(re.findall(r"\w+", text.casefold()))
+def news_company(row):
+    return {"region": row.get("Region", "IN"), "exchange": row.get("Exchange", "NSE"),
+            "symbol": row["Symbol"], "name": row["Company"]}
 
-    company = re.sub(r"\s+(?:limited|ltd)$", "", normalize(row["Company"]))
-    symbol = re.compile(rf"(?<![\w]){re.escape(row['Symbol'])}(?![\w])")
-    name = re.sub(r'\s+(?:limited|ltd\.?)$', "", row["Company"], flags=re.I).replace('"', "")
-    exchange = row.get("Exchange", "NSE")
-    query = f'("{name}" OR "{row["Symbol"]}") ({exchange} OR stock OR shares) when:{NEWS_AGE.days}d'
-    stories = headlines(query, lookback_hours=NEWS_AGE.days * 24, region=row.get("Region", "IN"))
-    if stories is None:
-        return None
-    return [item for item in stories if (company and f" {company} " in f" {normalize(item[0].removesuffix(' - ' + item[1]))} ")
-            or symbol.search(item[0].removesuffix(" - " + item[1]))]
+
+def company_press_headlines(row):
+    company = news_company(row)
+    track_company(company)
+    return channel_rows(company_media(company))
 
 
 def news_for_rank(row):

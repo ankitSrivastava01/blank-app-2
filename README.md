@@ -47,6 +47,18 @@ For hosted AI guidance and headline rankings, set `OLLAMA_URL` to an HTTPS Ollam
 
 Locally the database defaults to `.cache/investo.sqlite3`; override its path with `INVESTO_DB_PATH`. Render’s persistent disk requires a paid service plan. Its ephemeral filesystem can be used for a demo, where workspaces and cached data may disappear on restart or redeploy. See [Render persistent disks](https://render.com/docs/disks) and [custom domain setup](https://render.com/docs/custom-domains) for the account and DNS settings.
 
+### Optional Cloudflare D1 news storage
+
+For a Render service without a persistent disk, create a Cloudflare D1 database and set these server-side environment variables in Render:
+
+| Variable | Value |
+| --- | --- |
+| `INVESTO_D1_ACCOUNT_ID` | The Cloudflare account ID |
+| `INVESTO_D1_DATABASE_ID` | The D1 database UUID |
+| `INVESTO_D1_API_TOKEN` | A secret Cloudflare API token scoped to that account with D1 Write permission |
+
+On the next successful refresh, the app creates its table and saves news metadata and recently viewed company records to D1. It restores those records when a new instance has an empty local cache. SQLite remains available during a D1 outage and for other app data. Saved forecasts, price snapshots and research settings still need persistent SQLite storage to survive a Render restart. The free D1 plan enforces daily quotas. See [D1 setup](https://developers.cloudflare.com/d1/get-started/) and [D1 limits](https://developers.cloudflare.com/d1/platform/limits/).
+
 Before serving exchange or vendor data publicly, confirm the applicable display and redistribution terms for the planned use of each feed. Public accessibility and API pricing are separate from redistribution permission. [NSE data usage policy](https://betanseapi.nseindia.com/static/market-data/nse-data-policy) · [BSE market data](https://marketdata.bseindia.com/).
 
 ## Investment disclaimer

@@ -57,8 +57,13 @@ def calculate_exchange(folder, exchange, session):
 
 def show_market_research(expected_session):
     report, _ = read_saved_screen(SNAPSHOT_KEY)
-    if not report or report["session"] != expected_session:
+    if not report or report["session"] > expected_session:
         return False
+    session = report["session"]
+    if session < expected_session:
+        st.warning(f"Awaiting verified closing data for {expected_session}. Showing saved results from {session} (stale).")
+    else:
+        st.caption(f"Closing session {session}")
     if not report["rows"]:
         st.info("No listings with complete history met all five conditions.")
         show_price_sources(report)
@@ -89,7 +94,7 @@ def show_market_research(expected_session):
     st.caption("Select a row to read recent company news.")
     selection_key = sha256(repr([(row["exchange"], row["isin"]) for row in rows]).encode()).hexdigest()[:16]
     selected = st.dataframe(table, hide_index=True, width="stretch", height=460,
-                            key=f"market_research:{expected_session}:{selection_key}",
+                            key=f"market_research:{session}:{selection_key}",
                             on_select="rerun", selection_mode="single-row",
                             column_config={
                                 "Company": st.column_config.TextColumn(width="medium", pinned=True),
@@ -116,22 +121,32 @@ def show_price_sources(report):
         st.link_button("TejHQ dataset", SOURCE_URL)
 
 
+def save_market_research(folder, session):
+    coverage, results = {}, []
+    for exchange in SERIES:
+        rows, coverage[exchange] = calculate_exchange(folder, exchange, pd.Timestamp(session))
+        if not coverage[exchange]["covered"]:
+            raise ValueError(f"No complete recovery price history for {exchange} on {session}.")
+        results.append(rows)
+    matches = pd.concat(results, ignore_index=True).sort_values(
+        ["1m", "1d", "exchange", "symbol"], ascending=[False, False, True, True])
+    report = dict(session=session.isoformat(), coverage=coverage, updated=datetime.now(timezone.utc).isoformat(),
+                  rows=matches.to_dict("records"))
+    investo_store.snapshot(SNAPSHOT_KEY, report)
+    read_saved_screen.clear(SNAPSHOT_KEY)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("session", type=date.fromisoformat)
     args = parser.parse_args()
-    coverage, results = {}, []
-    for exchange in SERIES:
-        rows, coverage[exchange] = calculate_exchange(args.folder, exchange, pd.Timestamp(args.session))
-        results.append(rows)
-        print(exchange, coverage[exchange])
-    matches = pd.concat(results, ignore_index=True).sort_values(
-        ["1m", "1d", "exchange", "symbol"], ascending=[False, False, True, True])
-    investo_store.snapshot(SNAPSHOT_KEY, dict(session=args.session.isoformat(), coverage=coverage,
-                                              updated=datetime.now(timezone.utc).isoformat(),
-                                              rows=matches.to_dict("records")))
-    print(f"{len(matches)} exchange listings, {matches['isin'].nunique()} distinct ISINs")
+    report = save_market_research(args.folder, args.session)
+    for exchange, counts in report["coverage"].items():
+        print(exchange, counts)
+    rows = report["rows"]
+    print(f"{len(rows)} exchange listings, {len({row['isin'] for row in rows})} distinct ISINs")
 
 
 if __name__ == "__main__":

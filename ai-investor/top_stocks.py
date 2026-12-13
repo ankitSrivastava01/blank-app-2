@@ -10,9 +10,8 @@ from india_dashboard import show_news_channels
 from intraday import show_intraday
 from investo_data import IST
 from market_outlook import show_forecast, show_mergers
-from market_research import SNAPSHOT_KEY
-from penny_company import local_preview_enabled
-from stock_signals import (MODES, MOMENTUM, expected_close_session, read_saved_screen, saved_screens,
+from market_research import research_report
+from stock_signals import (MODES, MOMENTUM, expected_close_session, saved_screens,
                            show_signal_screen, verified_recovery_report)
 
 
@@ -67,11 +66,11 @@ def show_india_forecast(config, payload):
             session = report["expected_session"]
             rows = [row for row in report["records"] if MOMENTUM in row["groups"] and row["session"] == session]
             source = ", ".join(sorted({row["source"] for row in rows if row.get("source")})) or "Licensed NSE/BSE feed"
-    elif local_preview_enabled():
-        report, _ = read_saved_screen(SNAPSHOT_KEY)
+    else:
+        report = research_report(expected)
         if report:
             session = report["session"]
             rows = [row | {"returns": {period: row[period] for period in ("1y", "6m", "1m", "1w", "1d")}}
                     for row in report["rows"]]
-            source = "TejHQ local research"
+            source = report.get("source", "TejHQ local research")
     show_forecast("IN", rows, session, source, expected)

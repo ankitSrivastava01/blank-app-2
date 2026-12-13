@@ -12,6 +12,8 @@ import streamlit as st
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 import investo_store
+import yahoo_prices
+from penny_company import local_preview_enabled
 from stock_signals import RECOVERY_DIRECTIONS, price_sector_rows, read_saved_screen, show_recent_company_news
 
 
@@ -55,12 +57,27 @@ def calculate_exchange(folder, exchange, session):
     return results, {"traded": len(current), "covered": int(complete.sum()), "matches": len(results)}
 
 
+def research_report(expected_session):
+    if yahoo_prices.enabled():
+        report, _ = read_saved_screen(yahoo_prices.SNAPSHOT)
+        if report and report["session"] <= expected_session:
+            return report
+    if local_preview_enabled():
+        report, _ = read_saved_screen(SNAPSHOT_KEY)
+        if report and report["session"] <= expected_session:
+            return report
+
+
 def show_market_research(expected_session):
-    report, _ = read_saved_screen(SNAPSHOT_KEY)
+    report = research_report(expected_session)
     if not report or report["session"] > expected_session:
         return False
     session = report["session"]
-    if session < expected_session:
+    if report.get("source") == "Yahoo Finance":
+        st.caption("Yahoo Finance · Delayed daily closes · NIFTY 50 companies and matched BSE listings")
+    if report.get("source") == "Yahoo Finance" and session == yahoo_prices.previous_weekday(expected_session):
+        st.caption(f"Closing session {session} · One weekday behind the expected close")
+    elif session < expected_session:
         st.warning(f"Awaiting verified closing data for {expected_session}. Showing saved results from {session} (stale).")
     else:
         st.caption(f"Closing session {session}")
@@ -114,6 +131,11 @@ def show_market_research(expected_session):
 
 def show_price_sources(report):
     with st.expander("Data coverage and methodology"):
+        if report.get("source") == "Yahoo Finance":
+            st.caption("Returns use Yahoo adjusted closes. The price column shows the unadjusted close.")
+            for exchange, counts in report["coverage"].items():
+                st.caption(f"{exchange} · {counts['covered']} of {counts['traded']} traded listings with all five returns · {counts['matches']} matches")
+            return
         st.caption("TejHQ end-of-day data for personal research. Includes NSE EQ/BE/BZ and BSE A/B/T. Dual listings count once per exchange.")
         for exchange, counts in report["coverage"].items():
             st.caption(f"{exchange} · {counts['covered']:,} of {counts['traded']:,} traded listings screened")

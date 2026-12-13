@@ -19,6 +19,7 @@ import streamlit as st
 import investo_data
 import investo_store
 import penny_data
+import yahoo_prices
 from market_data import yahoo_session
 from market_research import SERIES, SNAPSHOT_KEY, save_market_research
 from penny_company import local_preview_enabled
@@ -111,12 +112,19 @@ def refresh_licensed_prices(config, expected):
             return
 
 
-def run_refresh(config, expected, previous):
+def run_refresh(config, expected):
     try:
         if config:
             refresh_licensed_prices(config, expected)
-        else:
-            refresh_local_prices(expected, previous)
+        elif yahoo_prices.enabled():
+            yahoo_prices.refresh(expected)
+            if local_preview_enabled():
+                report, _ = read_saved_screen(yahoo_prices.SNAPSHOT)
+                if not report:
+                    local, _ = read_saved_screen(SNAPSHOT_KEY)
+                    saved = date.fromisoformat(local["session"]) if local else None
+                    if not saved or saved < expected:
+                        refresh_local_prices(expected, saved)
     except Exception as exc:
         LOG.warning("India Top Stocks refresh failed (%s).", type(exc).__name__)
 
@@ -155,15 +163,14 @@ def request_top_refresh():
             report = verified_recovery_report(payload.get("screens", {}).get(MODES[1]))
             saved_session = report and report["expected_session"]
             scope = scan_key(config)
-        elif local_preview_enabled():
-            report, _ = read_saved_screen(SNAPSHOT_KEY)
+        elif yahoo_prices.enabled():
+            report, _ = read_saved_screen(yahoo_prices.SNAPSHOT)
             saved_session = report and report["session"]
-            scope = SNAPSHOT_KEY
+            scope = yahoo_prices.SNAPSHOT
         else:
             return None
         expected = date.fromisoformat(expected_close_session(datetime.now(investo_data.IST)))
-        previous = date.fromisoformat(saved_session) if saved_session else None
-        return queue_refresh(scope, expected, saved_session, run_refresh, config, expected, previous)
+        return queue_refresh(scope, expected, saved_session, run_refresh, config, expected)
     except (OSError, ValueError, sqlite3.Error) as exc:
         LOG.info("Could not start India Top Stocks refresh (%s).", type(exc).__name__)
         return None

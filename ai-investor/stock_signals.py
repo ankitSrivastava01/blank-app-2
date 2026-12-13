@@ -15,6 +15,7 @@ import streamlit as st
 import investo_data
 import investo_store
 import penny_data
+import yahoo_prices
 from india_dashboard import NSE_RESULTS, company_press_headlines, show_headlines, statement_figures
 from investo_analysis import sentiment
 from investo_news import recent_news
@@ -508,16 +509,19 @@ def show_signal_screen(snapshot, *, licensed=False):
     if category == MOMENTUM:
         expected_session = expected_close_session(datetime.now(investo_data.IST))
         st.caption("1Y < 0% · 6M < 0% · 1M > 0% · 1W > 0% · 1D > 0%")
-        if not licensed and local_preview_enabled():
+        if not licensed and yahoo_prices.enabled():
             from market_research import show_market_research
             if show_market_research(expected_session):
                 return
         report = verified_recovery_report(report)
         session = (report or {}).get("expected_session")
         if not session or session > expected_session:
-            if not licensed and not local_preview_enabled():
-                st.info("This screen needs a licensed NSE/BSE feed on a shared server. "
-                        "For personal research, start Streamlit with `--server.address 127.0.0.1` on your computer.")
+            if not licensed:
+                if yahoo_prices.enabled():
+                    st.info(f"Waiting for Yahoo Finance closing history through {expected_session}. "
+                            "The app retries automatically.")
+                else:
+                    st.info("Daily rankings are unavailable until the server has an approved price source.")
                 return
             st.info(f"No verified closing data is available for {expected_session}.")
             return

@@ -11,9 +11,32 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "ai-investor"))
 
 import intraday
 import top_refresh as refresh
+import yahoo_prices
+from stock_signals import RECOVERY_DIRECTIONS
 
 
 class DailyPricesTests(unittest.TestCase):
+    def test_yahoo_accepts_friday_for_monday_and_excludes_short_histories(self):
+        self.assertEqual(yahoo_prices.previous_weekday("2026-12-14"), "2026-12-11")
+        prices = {day: (v, v, 100) for day, v in [
+            ("2025-12-11", 140), ("2026-06-11", 130), ("2026-11-11", 90),
+            ("2026-12-04", 95), ("2026-12-10", 99), ("2026-12-11", 100)]}
+        short = {day: v for day, v in prices.items() if day > "2026-12-01"}
+        histories = [({"symbol": "A", "exchange": "NSE"}, prices),
+                     ({"symbol": "B", "exchange": "BSE"}, short)]
+        report = yahoo_prices.build_report(histories, date(2026, 12, 14), RECOVERY_DIRECTIONS)
+        self.assertEqual(report["session"], "2026-12-11")
+        self.assertEqual([row["symbol"] for row in report["rows"]], ["A"])
+        self.assertEqual(report["coverage"]["BSE"]["covered"], 0)
+        self.assertIsNone(yahoo_prices.build_report([histories[1]], date(2026, 12, 14), RECOVERY_DIRECTIONS))
+
+    def test_hosted_yahoo_requires_approval(self):
+        with patch.object(yahoo_prices, "local_preview_enabled", return_value=False), patch.dict(
+                os.environ, {"INVESTO_PENNY_YAHOO_APPROVED": ""}):
+            self.assertFalse(yahoo_prices.enabled())
+            os.environ["INVESTO_PENNY_YAHOO_APPROVED"] = "test-reference"
+            self.assertTrue(yahoo_prices.enabled())
+
     def test_quote_survives_reconnect_and_ignores_out_of_order_prices(self):
         with TemporaryDirectory() as folder, patch.dict(os.environ, {
             "INVESTO_DB_PATH": str(Path(folder) / "test.sqlite3")
@@ -59,7 +82,7 @@ class DailyPricesTests(unittest.TestCase):
     def test_local_quote_pairs_price_with_its_own_timestamp(self):
         chart = {"meta": {"symbol": "TEST.NS", "currency": "INR"}, "timestamp": [100, 160],
                  "indicators": {"quote": [{"close": [123, None]}]}}
-        with patch.object(intraday, "yahoo_session") as session:
+        with patch.object(intraday.yahoo_prices, "yahoo_session") as session:
             session.return_value.get.return_value.json.return_value = {"chart": {"result": [chart]}}
             price, stamp, status = intraday.research_quote("TEST.NS")
             self.assertEqual((price, stamp.timestamp()), (123, 100))

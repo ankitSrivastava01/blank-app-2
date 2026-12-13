@@ -5,15 +5,14 @@ import re
 import sqlite3
 from datetime import datetime, timedelta
 from hashlib import sha256
-from urllib.parse import quote as encode
 
 import streamlit as st
 
 import penny_data
 from investo_store import latest_intraday_quote
 from investo_data import IST
-from market_data import number, yahoo_session
-from penny_company import local_preview_enabled
+from market_data import number
+import yahoo_prices
 
 
 @st.cache_data(ttl=55, max_entries=4, show_spinner=False)
@@ -35,13 +34,7 @@ def licensed_quotes(config, exchange):
 
 @st.cache_data(ttl=55, max_entries=128, show_spinner=False)
 def research_quote(ticker):
-    response = yahoo_session().get(
-        f"https://query1.finance.yahoo.com/v8/finance/chart/{encode(ticker, safe='')}",
-        params={"range": "1d", "interval": "1m"}, timeout=8)
-    response.raise_for_status()
-    chart = response.json()["chart"]["result"][0]
-    if chart["meta"]["symbol"] != ticker or chart["meta"]["currency"] != "INR":
-        return None
+    chart = yahoo_prices.chart_for(ticker, "1d", "1m")
     stamps = chart["timestamp"]
     closes = chart["indicators"]["quote"][0]["close"]
     if len(stamps) != len(closes):
@@ -62,8 +55,8 @@ def stored_quote(config, exchange, symbol, quote=None):
 
 @st.fragment(run_every=60)
 def show_intraday(config):
-    if not config and not local_preview_enabled():
-        st.info("Intraday quotes require a licensed NSE/BSE feed on this server.")
+    if not config and not yahoo_prices.enabled():
+        st.info("Intraday quotes are unavailable until the server has an approved price source.")
         return
     exchange = st.radio("Exchange", ["NSE", "BSE"], horizontal=True)
     code = exchange == "BSE" and config is not None

@@ -1,4 +1,6 @@
 [server]
+# Keep personal research on loopback. Hosted start commands override this address.
+address = "127.0.0.1"
 headless = true
 fileWatcherType = "none"
 

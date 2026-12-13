@@ -7,6 +7,7 @@ import streamlit as st
 import penny_data
 from daily_news import market_news
 from india_dashboard import show_news_channels
+from intraday import show_intraday
 from investo_data import IST
 from market_outlook import show_forecast, show_mergers
 from market_research import SNAPSHOT_KEY
@@ -26,7 +27,7 @@ def show_top_stocks(refresh_job=None):
     st.header("Top Stocks")
     st.caption("Screen NSE and BSE listings by price performance, company results and news.")
     view = st.segmented_control("India market view",
-                                ["Stock screens", "Market News", "Mergers & Acquisitions", "Top 12 AI Forecast"],
+                                ["Stock screens", "Intraday", "Market News", "Mergers & Acquisitions", "Top 12 AI Forecast"],
                                 default="Stock screens", key="india_top_view")
     if view == "Market News":
         show_news_channels(market_news("IN"))
@@ -42,11 +43,19 @@ def show_top_stocks(refresh_job=None):
         st.warning(str(exc))
         config = None
     config = config if config and config[0] == "licensed" else None
-    payload = saved_screens(config)
-    if view == "Top 12 AI Forecast":
-        show_india_forecast(config, payload)
+    if view == "Intraday":
+        show_intraday(config)
         return
-    show_signal_screen(payload)
+    if view == "Top 12 AI Forecast":
+        show_india_forecast(config, saved_screens(config))
+        return
+    show_daily_screens(config)
+
+
+@st.fragment(run_every=60)
+def show_daily_screens(config):
+    st.caption("Daily rankings use completed sessions. The app checks for a new weekday close from 5 PM IST.")
+    show_signal_screen(saved_screens(config), licensed=bool(config))
 
 
 def show_india_forecast(config, payload):

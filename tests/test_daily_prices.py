@@ -1,0 +1,56 @@
+import sys
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from threading import Lock
+from unittest.mock import Mock, patch
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "ai-investor"))
+
+import intraday
+import top_refresh as refresh
+
+
+class DailyPricesTests(unittest.TestCase):
+    def test_weekend_and_monday_cutoff(self):
+        for hour, expected in [(16, "2026-12-11"), (17, "2026-12-14")]:
+            now = datetime(2026, 12, 14, hour, tzinfo=intraday.IST)
+            self.assertEqual(refresh.expected_close_session(now), expected)
+
+    def test_monitor_checks_both_markets_without_browser(self):
+        stop = Mock()
+        stop.wait.side_effect = [False, False, True]
+        with patch.object(refresh, "request_top_refresh") as india, patch.object(refresh, "request_us_top_refresh") as us:
+            refresh.monitor_closes(stop)
+            self.assertEqual((india.call_count, us.call_count), (2, 2))
+
+    def test_retry_after_missing_close_and_skip_current_session(self):
+        day = date(2026, 12, 14)
+        pool, task = Mock(), Mock()
+        with patch.object(refresh, "refresh_worker", return_value=(pool, Lock(), {})), \
+                patch.object(refresh.investo_store, "snapshot") as snapshot:
+            refresh.queue_refresh("test", day, day.isoformat(), task)
+            snapshot.assert_not_called()
+            for age in (10, 16):
+                fetched = datetime.now(timezone.utc) - timedelta(minutes=age)
+                snapshot.return_value = ({"session": day.isoformat()}, fetched.isoformat())
+                refresh.queue_refresh("test", day, "2026-12-11", task)
+                self.assertEqual(pool.submit.call_count, int(age >= 15))
+
+    def test_local_quote_pairs_price_with_its_own_timestamp(self):
+        chart = {"meta": {"symbol": "TEST.NS", "currency": "INR"}, "timestamp": [100, 160],
+                 "indicators": {"quote": [{"close": [123, None]}]}}
+        with patch.object(intraday, "yahoo_session") as session:
+            session.return_value.get.return_value.json.return_value = {"chart": {"result": [chart]}}
+            price, stamp, status = intraday.research_quote("TEST.NS")
+            self.assertEqual((price, stamp.timestamp()), (123, 100))
+            self.assertIn("delayed", status)
+
+    def test_licensed_excludes_demo_stale_and_undated_quotes(self):
+        base = dict(exchange="NSE", name="Example", price=123, as_of="2025-01-02T10:00:00+05:30")
+        rows = [dict(base, symbol="OK"), dict(base, symbol="OLD", stale=True),
+                dict(base, symbol="DEMO", demo=True), dict(base, symbol="DAY", as_of="2025-01-02")]
+        with patch.object(intraday.penny_data, "licensed_listings", return_value=rows):
+            quotes = intraday.licensed_quotes(("licensed", "https://example.invalid", "Test"), "NSE")
+            self.assertEqual(list(quotes), ["OK"])
+            self.assertIn("Delayed", quotes["OK"][2])

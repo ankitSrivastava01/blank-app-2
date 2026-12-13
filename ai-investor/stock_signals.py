@@ -499,7 +499,7 @@ def recovery_key(row):
     return f"{row['exchange']}:{row['id']}"
 
 
-def show_signal_screen(snapshot):
+def show_signal_screen(snapshot, *, licensed=False):
     screens = (MOMENTUM, REBOUND, SIX_MONTHS, ONE_YEAR, TWO_YEARS, GROWTH, ONE_MONTH, ONE_DAY, ABOVE_AVERAGE,
                *(group for group in BUSINESS_GROUPS if group != GROWTH))
     category = st.selectbox("Screen", screens)
@@ -508,13 +508,17 @@ def show_signal_screen(snapshot):
     if category == MOMENTUM:
         expected_session = expected_close_session(datetime.now(investo_data.IST))
         st.caption("1Y < 0% · 6M < 0% · 1M > 0% · 1W > 0% · 1D > 0%")
-        if (not report or report["cached_only"]) and local_preview_enabled():
+        if not licensed and local_preview_enabled():
             from market_research import show_market_research
             if show_market_research(expected_session):
                 return
         report = verified_recovery_report(report)
         session = (report or {}).get("expected_session")
         if not session or session > expected_session:
+            if not licensed and not local_preview_enabled():
+                st.info("This screen needs a licensed NSE/BSE feed on a shared server. "
+                        "For personal research, start Streamlit with `--server.address 127.0.0.1` on your computer.")
+                return
             st.info(f"No verified closing data is available for {expected_session}.")
             return
         if session < expected_session:

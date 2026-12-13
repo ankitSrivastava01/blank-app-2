@@ -9,7 +9,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run streamlit_app.py
 ```
 
-Open the home page or `/india` to use the dashboard.
+Run these commands from the `ai-investor` directory so Streamlit loads its localhost settings. Open the home page or `/india` to use the dashboard. From the repository root, use `python -m streamlit run ai-investor/streamlit_app.py --server.address 127.0.0.1`. Hosted deployments need a licensed feed for the five-period recovery screen.
 
 Stock research is open to everyone. Watchlist entries and screener preferences stay available during the current app session. SQLite stores shared listing directories, company fundamentals, and financial statements. The app refreshes each research snapshot on the first request at least 12 days after its last successful fetch. Prices and news continue to refresh more frequently. Set `INVESTO_DB_PATH` to a persistent disk path when hosting the app.
 
@@ -37,7 +37,9 @@ Stock search includes NSE Mainboard, NSE SME and BSE equities by default. Use th
 
 **Latest recovery** requires negative adjusted returns over one year and six months and positive adjusted returns over one month, one week and one trading session. Results are ordered by one-month return, then one-day return. Select a result to see recent company headlines. This screen checks final closing data from the configured feed against the expected weekday session, using 17:00 India time as the daily cutoff. When that session is pending, the screen displays the previous verified snapshot with its closing date and a stale label if available. Coverage refers to listings supplied by the feed.
 
-Opening the dashboard starts a background price check when the saved session is older than the expected close. A current snapshot is reused across users. If the provider is still publishing, a later visit can retry after 15 minutes. The localhost research refresh checks TejHQ's status before downloading the adjusted files. A deployment uses its configured licensed NSE/BSE feed.
+Opening the dashboard starts one background monitor per server process. It checks India and US snapshot dates every minute while the server runs, even after the browser closes. India expects a new weekday close from 17:00 IST. Missing releases retry after 15 minutes, including on holidays. The localhost research refresh checks TejHQ's status before downloading the adjusted files. A deployment uses its configured licensed NSE/BSE feed. After a server restart, open the dashboard once to resume monitoring.
+
+**Top Stocks → Intraday** checks the selected price every minute while open. Local personal research uses potentially delayed Yahoo Finance one-minute bars. A licensed deployment uses timestamped listings from its [configured provider](../PENNY_STOCKS.md#configure-a-feed). The quote view excludes demo and provider-marked stale records. Intraday prices never replace verified daily closes.
 
 Top Stocks price screens have sector and inclusive minimum and maximum closing-price filters. The minimum defaults to ₹0 and the maximum defaults to no limit. Both price dropdowns accept multiples of ₹5. Sector labels use the configured feed where available and the official NIFTY 500 industry list by ISIN otherwise. Unclassified listings remain visible under All sectors and can be selected under Sector unavailable.
 

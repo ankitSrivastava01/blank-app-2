@@ -14,7 +14,7 @@ if repository_root not in sys.path:
 from daily_news import start_daily_news
 from india_dashboard import stock_search
 from market_outlook import show_market_news_outlook
-from top_refresh import request_top_refresh, request_us_top_refresh
+from top_refresh import request_top_refresh, request_us_top_refresh, start_close_monitor
 from top_stocks import show_top_stocks
 from us_stocks import show_us_stock_search, show_us_top_stocks
 
@@ -34,6 +34,7 @@ def dashboard(default_section="Market Outlook"):
     start_daily_news()
     top_refresh = request_top_refresh()
     us_top_refresh = request_us_top_refresh()
+    start_close_monitor()
     st.html(Path(__file__).with_name("market_dashboard.css"))
     st.html(f"""
         <div class="investo-masthead">

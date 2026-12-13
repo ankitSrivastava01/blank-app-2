@@ -1,4 +1,4 @@
-"""Refresh the India and US Top Stocks snapshots when the app opens."""
+"""Refresh the India and US Top Stocks snapshots while the dashboard runs."""
 
 import logging
 import os
@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Lock
+from threading import Event, Lock, Thread
 from urllib.parse import urlsplit
 
 import pandas as pd
@@ -34,6 +34,24 @@ REVISION_URL = "https://huggingface.co/api/datasets/tejhq/indian-markets"
 RETRY_DELAY = timedelta(minutes=15)
 US_RESEARCH_FILES = "https://dataset.aethereal.top/files"
 US_RESEARCH_PAGE = "https://dataset.aethereal.top/datasets/sp500-stock-prices"
+
+
+def monitor_closes(stop):
+    # The dashboard queues the first check immediately. Subsequent checks share
+    # its in-flight jobs and persisted retry limits, even without a browser.
+    while not stop.wait(60):
+        for request in (request_top_refresh, request_us_top_refresh):
+            try:
+                request()
+            except Exception:
+                LOG.exception("Background check failed for %s", request.__name__)
+
+
+@st.cache_resource(show_spinner=False)
+def start_close_monitor():
+    stop = Event()
+    Thread(target=monitor_closes, args=(stop,), name="investo-daily-closes", daemon=True).start()
+    return stop
 
 
 def get_json(url):

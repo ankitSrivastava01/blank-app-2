@@ -10,12 +10,59 @@ from unittest.mock import Mock, patch
 sys.path.append(str(Path(__file__).resolve().parents[1] / "ai-investor"))
 
 import intraday
+import nse_daily
+import market_outlook
 import top_refresh as refresh
 import yahoo_prices
 from stock_signals import RECOVERY_DIRECTIONS
 
 
 class DailyPricesTests(unittest.TestCase):
+    def test_market_brief_fallback_keeps_dated_breadth_and_omits_signal(self):
+        breadth = dict(session="2026-12-11", advances=100, declines=200, unchanged=5)
+        with patch.object(market_outlook.st, "html") as html:
+            market_outlook.show_brief_cards(None, "2026-12-14", breadth=breadth)
+            rendered = html.call_args.args[0]
+            self.assertIn("2026-12-11", rendered)
+            self.assertIn("100 listings rose", rendered)
+            self.assertNotIn("news-signal--", rendered)
+            self.assertIn("not investment advice", rendered)
+
+    def test_ollama_error_logged_without_credentials(self):
+        with patch.object(market_outlook, "chat_json", side_effect=ValueError("Ollama returned HTTP 503")), \
+                self.assertLogs("market_outlook", "WARNING") as logs, self.assertRaises(ValueError):
+            market_outlook.store_market_news_brief("test", "a", "India", "2026-12-11", [])
+        self.assertIn("HTTP 503", logs.output[0])
+
+    def test_external_collector_disables_web_import(self):
+        with patch.dict(os.environ, {"INVESTO_NSE_EXTERNAL_COLLECTOR": "true",
+                                    "INVESTO_PENNY_PROVIDER": "exchange", "INVESTO_PENNY_DISPLAY_RIGHTS": "test"}):
+            self.assertTrue(nse_daily.enabled())
+            self.assertFalse(nse_daily.background_import_enabled())
+
+    def test_nse_daily_report_reimport_and_failed_refresh(self):
+        day = date(2026, 12, 11)
+        header = "TradDt,ISIN,TckrSymb,SctySrs,OpnPric,HghPric,LwPric,ClsPric,PrvsClsgPric,TtlTradgVol,TtlTrfVal\n"
+        body = "".join(f"{day},INE{i:04d}01001,T{i},EQ,100,105,97,102,99,500,51000\n" for i in range(500))
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {
+                "INVESTO_DB_PATH": str(Path(folder) / "test.sqlite3"), "INVESTO_PRICES_DATABASE_URL": ""}):
+            for _ in range(2):
+                self.assertEqual(nse_daily.save_report((header + body).encode(), day), 500)
+            with self.assertRaises(ValueError):
+                nse_daily.save_report((header + body).encode(), date(2026, 12, 14))
+            with self.assertRaises(ValueError):
+                nse_daily.save_report((header + body.splitlines()[0]).encode(), day)
+            with patch.object(nse_daily.investo_data, "get", side_effect=TimeoutError) as get:
+                nse_daily.refresh(date(2026, 12, 14))
+                get.assert_called_once()
+            self.assertEqual(nse_daily.latest_session(), day.isoformat())
+            self.assertEqual(nse_daily.market_breadth(day.isoformat())["advances"], 500)
+            self.assertIsNone(nse_daily.market_breadth("2026-12-10"))
+            with nse_daily.investo_store.database() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM nse_daily_prices").fetchone()[0], 500)
+                self.assertEqual(tuple(db.execute("SELECT open, high, low, close, volume FROM nse_daily_prices LIMIT 1")
+                                       .fetchone()), (100, 105, 97, 102, 500))
+
     def test_yahoo_accepts_friday_for_monday_and_excludes_short_histories(self):
         self.assertEqual(yahoo_prices.previous_weekday("2026-12-14"), "2026-12-11")
         prices = {day: (v, v, 100) for day, v in [

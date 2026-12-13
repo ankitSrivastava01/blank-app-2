@@ -5,6 +5,7 @@ from datetime import datetime
 import streamlit as st
 
 import penny_data
+import nse_daily
 from daily_news import market_news
 from india_dashboard import show_news_channels
 from intraday import show_intraday
@@ -25,9 +26,10 @@ def show_pending_refresh(job, market):
 def show_top_stocks(refresh_job=None):
     st.header("Top Stocks")
     st.caption("Screen NSE and BSE listings by price performance, company results and news.")
-    view = st.segmented_control("India market view",
-                                ["Stock screens", "Intraday", "Market News", "Mergers & Acquisitions", "Top 12 AI Forecast"],
-                                default="Stock screens", key="india_top_view")
+    views = ["Stock screens", "Intraday", "Market News", "Mergers & Acquisitions", "Top 12 AI Forecast"]
+    if nse_daily.enabled():
+        views.insert(0, "NSE daily prices")
+    view = st.segmented_control("India market view", views, default=views[0], key="india_top_view")
     if view == "Market News":
         show_news_channels(market_news("IN"))
         return
@@ -36,6 +38,9 @@ def show_top_stocks(refresh_job=None):
         return
     if refresh_job is not None and not refresh_job.done():
         show_pending_refresh(refresh_job, "NSE and BSE")
+    if view == "NSE daily prices":
+        nse_daily.show_prices()
+        return
     try:
         config = penny_data.provider()
     except ValueError as exc:

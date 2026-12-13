@@ -18,6 +18,12 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshots (
     name TEXT PRIMARY KEY, payload TEXT NOT NULL, fetched TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS nse_daily_prices (
+    session TEXT NOT NULL, isin TEXT NOT NULL, series TEXT NOT NULL, symbol TEXT NOT NULL, name TEXT NOT NULL,
+    open REAL, high REAL, low REAL, close REAL NOT NULL, previous_close REAL, volume INTEGER NOT NULL,
+    traded_value REAL, PRIMARY KEY(session, isin, series)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS nse_price_history ON nse_daily_prices(isin, session);
 CREATE TABLE IF NOT EXISTS intraday_quotes (
     feed TEXT NOT NULL, exchange TEXT NOT NULL, symbol TEXT NOT NULL,
     price REAL NOT NULL CHECK(price > 0), as_of TEXT NOT NULL,

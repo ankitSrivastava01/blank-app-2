@@ -2,6 +2,20 @@
 
 Search India and US equity listings by company name or symbol. The dashboard also includes Indian price and business screens and a separate US market-movers view.
 
+## NSE closing prices
+
+**Top Stocks → NSE daily prices** stores the official CM-UDiFF final Bhavcopy in the existing SQLite database. The dashboard checks for a new report after 17:00 IST on weekdays. Search listings by company or symbol, choose a saved session, or select a row to plot up to 252 saved closes. These prices are unadjusted. The five-period recovery screen uses a separate adjusted history.
+
+Local preview enables this view automatically. For shared deployment, use `INVESTO_PENNY_PROVIDER=exchange` and set `INVESTO_PENNY_DISPLAY_RIGHTS` to the applicable permission reference for the exchange feeds. Keep `INVESTO_DB_PATH` on persistent storage.
+
+### PostgreSQL or Supabase
+
+1. Run [nse_prices.sql](nse_prices.sql) once in the target database. Keep the schema private. The collector needs schema usage and table SELECT, INSERT and DELETE permissions. A separate web reader only needs schema usage and SELECT.
+2. Set `INVESTO_PRICES_DATABASE_URL` as a server secret on both processes, using the appropriate PostgreSQL connection string and TLS for hosted databases. The price store uses SQLite only when this setting is empty. Existing local data is not uploaded automatically. News and accounts continue using SQLite.
+3. To separate collection from Render, set `INVESTO_NSE_EXTERNAL_COLLECTOR=true` on the web service. Schedule `python ai-investor/collect_nse.py` from the repository root on a worker with access to NSE at 18:00 Asia/Kolkata on weekdays. Set the same exchange and rights variables there. A missing weekday report returns a nonzero exit code so the scheduler can retry after 15 minutes. Holidays can also produce this status. Without an external worker, leave the flag unset for background collection after the first dashboard visit.
+
+Market Outlook reads closing breadth from saved prices and uses saved news. Configure `OLLAMA_URL` and, if needed, `OLLAMA_API_TOKEN` on Render for model estimates. Without a working model the app shows available evidence and leaves the direction unspecified. Check server logs for separate download, validation, database and model errors.
+
 ## Run
 
 ```sh

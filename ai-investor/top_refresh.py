@@ -19,6 +19,7 @@ import streamlit as st
 import investo_data
 import investo_store
 import penny_data
+import nse_daily
 import yahoo_prices
 from market_data import yahoo_session
 from market_research import SERIES, SNAPSHOT_KEY, save_market_research
@@ -156,6 +157,13 @@ def queue_refresh(scope, expected, saved_session, task, *args):
 
 def request_top_refresh():
     try:
+        expected = date.fromisoformat(expected_close_session(datetime.now(investo_data.IST)))
+        daily_job = None
+        if nse_daily.background_import_enabled():
+            try:
+                daily_job = queue_refresh("nse:bhavcopy", expected, nse_daily.latest_session(), nse_daily.refresh, expected)
+            except nse_daily.PriceStoreError:
+                LOG.warning("Skipping NSE import until the price database is available.")
         config = penny_data.provider()
         config = config if config and config[0] == "licensed" else None
         if config:
@@ -168,9 +176,8 @@ def request_top_refresh():
             saved_session = report and report["session"]
             scope = yahoo_prices.SNAPSHOT
         else:
-            return None
-        expected = date.fromisoformat(expected_close_session(datetime.now(investo_data.IST)))
-        return queue_refresh(scope, expected, saved_session, run_refresh, config, expected)
+            return daily_job
+        return queue_refresh(scope, expected, saved_session, run_refresh, config, expected) or daily_job
     except (OSError, ValueError, sqlite3.Error) as exc:
         LOG.info("Could not start India Top Stocks refresh (%s).", type(exc).__name__)
         return None

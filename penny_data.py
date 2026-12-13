@@ -183,6 +183,8 @@ def parse_bhavcopy(content, exchange, day, directory):
         name = listing["name"] if listing else getattr(item, "FinInstrmNm", "")
         close, prior = number(item.ClsPric), number(item.PrvsClsgPric)
         listings.append(dict(exchange=exchange, id=identifier, symbol=symbol or identifier, name=name, isin=item.ISIN,
+                             series=getattr(item, "SctySrs", ""), open=number(getattr(item, "OpnPric", None)),
+                             high=number(getattr(item, "HghPric", None)), low=number(getattr(item, "LwPric", None)),
                              price=close, previous_close=prior, volume=item.TtlTradgVol, traded_value=item.TtlTrfVal,
                              as_of=day.isoformat(), market_status="Final report"))
     if not listings:

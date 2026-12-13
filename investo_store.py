@@ -18,6 +18,12 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshots (
     name TEXT PRIMARY KEY, payload TEXT NOT NULL, fetched TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS intraday_quotes (
+    feed TEXT NOT NULL, exchange TEXT NOT NULL, symbol TEXT NOT NULL,
+    price REAL NOT NULL CHECK(price > 0), as_of TEXT NOT NULL,
+    status TEXT NOT NULL, saved_at TEXT NOT NULL,
+    PRIMARY KEY(feed, exchange, symbol)
+);
 CREATE TABLE IF NOT EXISTS workspaces (owner TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS email_accounts (
     email TEXT PRIMARY KEY, owner TEXT UNIQUE NOT NULL REFERENCES workspaces(owner),
@@ -70,6 +76,32 @@ def snapshot(name, payload=None):
             return payload, fetched
         row = db.execute("SELECT payload, fetched FROM snapshots WHERE name=?", (name,)).fetchone()
         return (json.loads(row["payload"]), row["fetched"]) if row else (None, None)
+
+
+def latest_intraday_quote(feed, exchange, symbol, quote=None):
+    """Keep the newest observation even when concurrent requests finish out of order."""
+    key = (feed, exchange, symbol)
+    with database() as db:
+        if quote:
+            price, stamp, status = quote
+            now = datetime.now(timezone.utc)
+            if stamp.utcoffset() is not None and stamp <= now and 0 < price < float("inf"):
+                db.execute("""
+                    INSERT INTO intraday_quotes VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(feed, exchange, symbol) DO UPDATE SET
+                        price=excluded.price, as_of=excluded.as_of, status=excluded.status,
+                        saved_at=excluded.saved_at
+                    WHERE excluded.as_of > intraday_quotes.as_of
+                       OR (excluded.as_of = intraday_quotes.as_of AND
+                           (excluded.price != intraday_quotes.price OR excluded.status != intraday_quotes.status))
+                """, (*key, price, stamp.astimezone(timezone.utc).isoformat(timespec="microseconds"),
+                      status, now.isoformat()))
+        row = db.execute("""
+            SELECT price, as_of, status FROM intraday_quotes
+            WHERE feed=? AND exchange=? AND symbol=?
+        """, key).fetchone()
+        if row:
+            return row["price"], datetime.fromisoformat(row["as_of"]), row["status"]
 
 
 def fresh_research_snapshot(name):

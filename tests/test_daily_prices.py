@@ -1,7 +1,9 @@
+import os
 import sys
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock
 from unittest.mock import Mock, patch
 
@@ -12,6 +14,23 @@ import top_refresh as refresh
 
 
 class DailyPricesTests(unittest.TestCase):
+    def test_quote_survives_reconnect_and_ignores_out_of_order_prices(self):
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {
+            "INVESTO_DB_PATH": str(Path(folder) / "test.sqlite3")
+        }):
+            stamp = datetime.now(intraday.IST) - timedelta(minutes=2)
+            key = (None, "NSE", "TEST")
+            quote = (125, stamp, "Delayed")
+            self.assertEqual(intraday.stored_quote(*key, quote), quote)
+            for rejected in (None, (111, stamp - timedelta(minutes=1), "Old"),
+                             (999, stamp + timedelta(days=1), "Future"), (0, stamp, "Invalid")):
+                self.assertEqual(intraday.stored_quote(*key, rejected), quote)
+            self.assertIsNone(intraday.stored_quote(None, "BSE", "TEST"))
+            self.assertIsNone(intraday.stored_quote(("licensed", "https://example.invalid", "Test"), "NSE", "TEST"))
+            updated = (126, stamp + timedelta(minutes=1), "Delayed")
+            intraday.stored_quote(*key, updated)
+            self.assertEqual(intraday.stored_quote(*key), updated)
+
     def test_weekend_and_monday_cutoff(self):
         for hour, expected in [(16, "2026-12-11"), (17, "2026-12-14")]:
             now = datetime(2026, 12, 14, hour, tzinfo=intraday.IST)

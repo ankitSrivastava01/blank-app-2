@@ -8,7 +8,13 @@ Search India and US equity listings by company name or symbol. The dashboard als
 
 Local preview enables this view automatically. For shared deployment, use `INVESTO_PENNY_PROVIDER=exchange` and set `INVESTO_PENNY_DISPLAY_RIGHTS` to the applicable permission reference for the exchange feeds. Keep `INVESTO_DB_PATH` on persistent storage.
 
-### PostgreSQL or Supabase
+### Local SQLite
+
+The default database is `.cache/investo.sqlite3` in the repository root. Leave `INVESTO_PRICES_DATABASE_URL` unset. The app checks after 17:00 IST while the server runs following the first visit. To update without a browser, run `python ai-investor/collect_nse.py --local-sqlite` from the repository root. Add `--backfill-days 7` to fill missing weekdays for the week ending at the expected close. Already saved dates are skipped. Keep this database private because it also stores account data.
+
+### Optional PostgreSQL or Supabase
+
+The [GitHub Actions collector](../.github/workflows/nse-daily.yml) can run independently of the web app. After creating the schema below, add repository secrets `INVESTO_PRICES_DATABASE_URL` for the writer and `INVESTO_PENNY_DISPLAY_RIGHTS` for the applicable permission reference. Run **NSE daily closing prices** manually to check connectivity, then set the Actions variable `INVESTO_NSE_COLLECTOR_ENABLED=true`. It checks at 18:00 and 19:00 IST on weekdays and skips downloads for sessions already saved. Set `INVESTO_NSE_EXTERNAL_COLLECTOR=true` on Render when the collector is active. The daily rankings and charts read from the same database.
 
 1. Run [nse_prices.sql](nse_prices.sql) once in the target database. Keep the schema private. The collector needs schema usage and table SELECT, INSERT and DELETE permissions. A separate web reader only needs schema usage and SELECT.
 2. Set `INVESTO_PRICES_DATABASE_URL` as a server secret on both processes, using the appropriate PostgreSQL connection string and TLS for hosted databases. The price store uses SQLite only when this setting is empty. Existing local data is not uploaded automatically. News and accounts continue using SQLite.

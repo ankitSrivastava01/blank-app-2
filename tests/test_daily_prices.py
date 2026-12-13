@@ -18,6 +18,23 @@ from stock_signals import RECOVERY_DIRECTIONS
 
 
 class DailyPricesTests(unittest.TestCase):
+    def test_backfill_skips_saved_sessions_and_weekends(self):
+        with patch.object(nse_daily, "read_rows", return_value=[("2026-12-10",), ("2026-12-11",)]), \
+                patch.object(nse_daily, "download_session") as fetch:
+            nse_daily.backfill(date(2026, 12, 14), 6)
+            self.assertEqual([call.args[0] for call in fetch.call_args_list], [date(2026, 12, 9), date(2026, 12, 14)])
+
+    def test_daily_rankings_use_traded_listings_and_signed_returns(self):
+        frame = nse_daily.pd.DataFrame({
+            "Symbol": ["B", "A", "C", "D", "E"], "Series": ["EQ"] * 5,
+            "Change %": [3, 3, -2, 9, None], "Volume": [5, 4, 1, 0, 2],
+            "Turnover": [50, 120, 10, 0, None],
+        })
+        self.assertEqual(nse_daily.rank_prices(frame, "Top gainers").Symbol.tolist(), ["A", "B"])
+        self.assertEqual(nse_daily.rank_prices(frame, "Top losers").Symbol.tolist(), ["C"])
+        self.assertEqual(nse_daily.rank_prices(frame, "Highest volume").Symbol.tolist(), ["B", "A", "E", "C"])
+        self.assertEqual(nse_daily.rank_prices(frame, "Highest turnover").Symbol.tolist(), ["A", "B", "C"])
+
     def test_market_brief_fallback_keeps_dated_breadth_and_omits_signal(self):
         breadth = dict(session="2026-12-11", advances=100, declines=200, unchanged=5)
         with patch.object(market_outlook.st, "html") as html:

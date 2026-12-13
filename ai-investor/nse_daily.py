@@ -98,6 +98,37 @@ def market_breadth(cutoff):
                     declines=declines, unchanged=total - advances - declines)
 
 
+def backfill(expected, days):
+    first = expected - timedelta(days=days - 1)
+    saved = {row[0] for row in read_rows(
+        "SELECT DISTINCT session FROM nse_daily_prices WHERE session BETWEEN ? AND ?",
+        (first.isoformat(), expected.isoformat()))}
+    for offset in range(days):
+        day = first + timedelta(days=offset)
+        if day.weekday() < 5 and day.isoformat() not in saved:
+            download_session(day)
+
+
+def download_session(day):
+    try:
+        url = penny_data.EXCHANGE_REPORTS["NSE"].format(day=day)
+        content = investo_data.get(url).content
+    except Exception as exc:
+        response = getattr(exc, "response", None)
+        LOG.warning("NSE Bhavcopy download failed session=%s error=%s http=%s code=%s",
+                    day, type(exc).__name__, getattr(response, "status_code", None), getattr(exc, "code", None))
+        return False
+    try:
+        count = save_report(content, day)
+        LOG.info("Saved NSE Bhavcopy session=%s rows=%s", day, count)
+        return True
+    except PriceStoreError:
+        raise
+    except Exception as exc:
+        LOG.warning("NSE Bhavcopy validation failed session=%s bytes=%s error=%s", day, len(content), type(exc).__name__)
+        return False
+
+
 def refresh(expected):
     try:
         previous = latest_session()
@@ -110,21 +141,10 @@ def refresh(expected):
         if day.weekday() >= 5:
             continue
         try:
-            url = penny_data.EXCHANGE_REPORTS["NSE"].format(day=day)
-            content = investo_data.get(url).content
-        except Exception as exc:
-            response = getattr(exc, "response", None)
-            LOG.warning("NSE Bhavcopy download failed session=%s error=%s http=%s code=%s",
-                        day, type(exc).__name__, getattr(response, "status_code", None), getattr(exc, "code", None))
-            continue
-        try:
-            count = save_report(content, day)
-            LOG.info("Saved NSE Bhavcopy session=%s rows=%s", day, count)
-            return
+            if download_session(day):
+                return
         except PriceStoreError:
             return
-        except Exception as exc:
-            LOG.warning("NSE Bhavcopy validation failed session=%s bytes=%s error=%s", day, len(content), type(exc).__name__)
 
 
 @st.fragment(run_every=60)
@@ -133,6 +153,22 @@ def show_prices():
         render_prices()
     except PriceStoreError:
         st.warning("Saved NSE prices could not be read. The app will retry automatically.")
+
+
+RANKINGS = {
+    "Top gainers": ("Change %", False),
+    "Top losers": ("Change %", True),
+    "Highest volume": ("Volume", False),
+    "Highest turnover": ("Turnover", False),
+}
+
+
+def rank_prices(frame, ranking):
+    if ranking == "All listings":
+        return frame
+    column, ascending = RANKINGS[ranking]
+    eligible = frame["Volume"].gt(0) & (frame[column].lt(0) if ascending else frame[column].gt(0))
+    return frame.loc[eligible].sort_values([column, "Symbol", "Series"], ascending=[ascending, True, True])
 
 
 def render_prices():
@@ -145,18 +181,21 @@ def render_prices():
     st.caption(f"NSE final Bhavcopy · {session} · Unadjusted prices in rupees · Published after market close")
     frame = pd.DataFrame(read_rows("""
         SELECT symbol, name, series, open, high, low, close,
-               100 * (close / NULLIF(previous_close, 0) - 1), volume, traded_value, isin
+               CASE WHEN previous_close > 0 THEN 100 * (close / previous_close - 1) END, volume, traded_value, isin
         FROM nse_daily_prices WHERE session=? ORDER BY traded_value DESC NULLS LAST
     """, (session,)), columns=["Symbol", "Company", "Series", "Open", "High", "Low", "Close",
                               "Change %", "Volume", "Turnover", "ISIN"])
-    frame["Change %"] = pd.to_numeric(frame["Change %"]).round(2)
+    ranking = st.radio("Daily rankings", ["All listings", *RANKINGS], horizontal=True)
+    frame["Change %"] = pd.to_numeric(frame["Change %"])
+    frame = rank_prices(frame, ranking).copy()
+    frame["Change %"] = frame["Change %"].round(2)
     search = st.text_input("Find an NSE symbol or company").strip()
     if search:
         frame = frame[frame.Symbol.str.contains(search, case=False, regex=False)
                       | frame.Company.str.contains(search, case=False, regex=False)]
     st.caption(f"{len(frame):,} listings · Select a row for saved closing prices")
     chosen = st.dataframe(frame, hide_index=True, width="stretch", on_select="rerun",
-                          selection_mode="single-row", key=f"nse:{session}:{search}").selection.rows
+                          selection_mode="single-row", key=f"nse:{session}:{ranking}:{search}").selection.rows
     if chosen and chosen[0] < len(frame):
         row = frame.iloc[chosen[0]]
         history = pd.DataFrame(read_rows("""

@@ -161,7 +161,8 @@ expires = 0
 
 def snapshot():
     global cached, expires
-    source = os.getenv("PRICE_SOURCE", "demo").strip().lower()
+    default = "bharatstock" if os.getenv("RENDER") == "true" else "demo"
+    source = os.getenv("PRICE_SOURCE", default).strip().lower()
     if source == "demo" and os.getenv("RENDER") != "true":
         return dict(derive(examples(), datetime(2026, 1, 2, 18, tzinfo=IST)), demo=True, date=None)
     if source != "bharatstock":

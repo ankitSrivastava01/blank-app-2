@@ -1,5 +1,6 @@
 """Entry point for InvestoAI's India and US research dashboard."""
 
+import os
 import sys
 from base64 import b64encode
 from pathlib import Path
@@ -10,6 +11,13 @@ import streamlit as st
 repository_root = str(Path(__file__).resolve().parents[1])
 if repository_root not in sys.path:
     sys.path.append(repository_root)
+
+if os.environ.get("RENDER") == "true":
+    sys.path.insert(0, str(Path(repository_root) / "stock-scout"))
+    from scout_embed import show
+
+    show()
+    st.stop()
 
 from daily_news import start_daily_news
 from india_dashboard import stock_search

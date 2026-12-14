@@ -87,9 +87,14 @@ $('method').onclick=()=>$('help').showModal()
 document.querySelector('.close').onclick=()=>$('help').close()
 async function load(){
   try{
-    const response=await fetch('/api/screen',{cache:'no-store'})
-    if(!response.ok)throw Error()
-    screen=await response.json()
+    const embedded=document.getElementById('snapshot')
+    if(embedded){
+      screen=JSON.parse(embedded.textContent)
+    }else{
+      const response=await fetch('/api/screen',{cache:'no-store'})
+      if(!response.ok)throw Error()
+      screen=await response.json()
+    }
     if(!Array.isArray(screen.categories))throw Error()
     try{stars=new Set(JSON.parse(localStorage.getItem(storageKey())||'[]'))}catch{stars=new Set()}
     $('source').className=screen.demo?'':'real'
@@ -107,5 +112,5 @@ async function load(){
   }
 }
 load()
-setInterval(load,60000)
+if(!document.getElementById('snapshot'))setInterval(load,60000)
 

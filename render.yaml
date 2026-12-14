@@ -3,9 +3,9 @@ services:
     name: investoai
     runtime: python
     plan: starter
-    buildCommand: python -m pip install -r ai-investor/requirements.txt
-    startCommand: cd ai-investor && python -m streamlit run streamlit_app.py --server.address 0.0.0.0 --server.port $PORT --server.headless true
-    healthCheckPath: /_stcore/health
+    buildCommand: python -m pip install -r stock-scout/requirements.txt
+    startCommand: gunicorn --chdir stock-scout --bind 0.0.0.0:$PORT --threads 4 server:app
+    healthCheckPath: /health
     domains:
       - investoai.in
     disk:
@@ -13,5 +13,7 @@ services:
       mountPath: /opt/render/project/src/data
       sizeGB: 1
     envVars:
-      - key: INVESTO_DB_PATH
-        value: /opt/render/project/src/data/investo.sqlite3
+      - key: PRICE_SOURCE
+        value: bharatstock
+      - key: BHARATSTOCK_API_KEY
+        sync: false

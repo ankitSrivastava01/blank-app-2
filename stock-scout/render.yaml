@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: investo-scout
+    runtime: python
+    plan: free
+    buildCommand: pip install -r stock-scout/requirements.txt
+    startCommand: gunicorn --chdir stock-scout --bind 0.0.0.0:$PORT --threads 4 server:app
+    healthCheckPath: /health
+    envVars:
+      - key: PRICE_SOURCE
+        value: bharatstock
+      - key: BHARATSTOCK_API_KEY
+        sync: false

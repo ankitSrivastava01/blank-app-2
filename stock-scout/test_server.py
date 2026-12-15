@@ -63,6 +63,7 @@ class PublicScreenTests(unittest.TestCase):
         self.assertEqual(server.read_csv(path,self.now)["rows"],server.derive(self.rows,self.now)["rows"])
         self.assertTrue(server.read_csv(path,self.now.replace(day=20))["previous"])
         with patch.object(server, "storage",return_value=self.folder), patch.dict(os.environ,{"PRICE_SOURCE":"csv"}), \
+             patch.object(server, "FALLBACK",self.folder / "missing.csv"), \
              patch.object(server,"fetch") as request:
             self.assertEqual(server.snapshot()["date"],"2026-01-02")
             request.assert_not_called()
@@ -95,8 +96,21 @@ class PublicScreenTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.derive(self.rows, self.now.replace(hour=12))
 
+    def test_render_uses_rankings_without_private_csv(self):
+        with patch.dict(os.environ, {"RENDER":"true","PRICE_SOURCE":"bharatstock"}):
+            screen = server.snapshot()
+            self.assertEqual(screen["date"], "2026-12-14")
+            self.assertEqual(screen["compared"], 306)
+            self.assertEqual(len(screen["rows"]), 213)
+            self.assertEqual(sum(r["category"] < 3 for r in screen["rows"]), 62)
+            self.assertNotIn("price", json.dumps(screen))
+            newer = dict(screen, date="2026-12-15")
+            with patch.object(server, "saved_screen", return_value=newer):
+                self.assertEqual(server.snapshot(), newer)
+
     def test_render_fails_closed(self):
         with patch.dict(os.environ, {"RENDER":"true","PRICE_SOURCE":"bharatstock"}), \
+             patch.object(server,"FALLBACK",self.folder / "missing.csv"), \
              patch.object(server,"fetch",side_effect=ValueError("sensitive response")):
             start = Mock()
             payload = server.app({"REQUEST_METHOD":"GET","PATH_INFO":"/api/screen"},start)
@@ -113,7 +127,7 @@ class PublicScreenTests(unittest.TestCase):
             opener.assert_not_called()
 
     def test_no_file_server(self):
-        for path in ("/server.py","/.env","/screen.mjs","/../server.py","/prices.csv"):
+        for path in ("/server.py","/.env","/screen.mjs","/../server.py","/prices.csv","/rankings.csv"):
             start = Mock()
             server.app({"REQUEST_METHOD":"GET","PATH_INFO":path},start)
             self.assertTrue(start.call_args.args[0].startswith("404"))

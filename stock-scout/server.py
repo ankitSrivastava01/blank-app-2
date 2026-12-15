@@ -138,6 +138,7 @@ def examples():
 FIELDS = ("last_trade_date", "exchange", "symbol", "company_name", "sector", "industry",
           "price", "price_stale", *GROWTH, "limited")
 ROOT = PUBLIC.parent.parent
+FALLBACK = PUBLIC.parent / "rankings.csv"
 lock = threading.Lock()
 worker = None
 
@@ -180,6 +181,33 @@ def saved_screen(path, now):
         return None
     except (OSError, ValueError, KeyError, AttributeError, csv.Error) as exc:
         logging.warning("Cannot read saved rankings (%s)", type(exc).__name__)
+        return None
+
+
+def bundled_screen(now):
+    try:
+        with FALLBACK.open(encoding="utf-8", newline="") as stream:
+            entries = list(csv.DictReader(stream))
+        day = date.fromisoformat(entries[0]["date"])
+        compared = int(entries[0]["compared"])
+        if day > now.date() or compared < len(entries):
+            return None
+        rows = []
+        for entry in entries:
+            if entry["date"] != day.isoformat() or int(entry["compared"]) != compared:
+                return None
+            row = {k: entry[k] for k in ("symbol", "name", "sector", "industry")}
+            row["category"] = int(entry["category"])
+            if row["category"] not in range(len(BANDS)):
+                return None
+            for key in ("revenue", "profit", "score"):
+                row[key] = int(entry[key])
+                if not 0 <= row[key] <= 100:
+                    return None
+            rows.append(row)
+        return dict(date=day.isoformat(), compared=compared, rows=rows, categories=BANDS,
+                    previous=day < target_date(now), limited=False)
+    except (OSError, IndexError, KeyError, ValueError, TypeError, csv.Error):
         return None
 
 
@@ -250,11 +278,16 @@ def snapshot():
     if source == "bharatstock" and os.getenv("BHARATSTOCK_API_KEY", "").strip():
         with lock:
             if worker is None or not worker.is_alive():
-                if not path.exists():
-                    refresh_safely(folder)
                 worker = threading.Thread(target=daily_updates, args=(folder,), daemon=True)
                 worker.start()
-    return saved_screen(path, datetime.now(IST))
+    now = datetime.now(IST)
+    saved = saved_screen(path, now)
+    if saved and not saved["previous"]:
+        return saved
+    fallback = bundled_screen(now)
+    if fallback and (not saved or fallback["date"] > saved["date"]):
+        return fallback
+    return saved
 
 
 def app(environ, start_response):

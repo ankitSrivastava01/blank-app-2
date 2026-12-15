@@ -4,7 +4,7 @@ const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').re
 let screen=null, saved=false, penny=false, limit=3, stars=new Set()
 function populateIndustries(){
   const select=$('industry'), current=select.value
-  select.replaceChildren(new Option('All industries',''))
+  select.replaceChildren(new Option(screen.rows.some(r=>r.industry)?'All industries':'All sectors',''))
   for(const field of ['industry','sector']){
     const values=[...new Set(screen.rows.map(row=>row[field]).filter(Boolean))].sort()
     if(!values.length || (field==='sector'&&screen.rows.every(r=>r.industry===r.sector)))continue
@@ -98,17 +98,17 @@ async function load(){
     if(!Array.isArray(screen.categories))throw Error()
     try{stars=new Set(JSON.parse(localStorage.getItem(storageKey())||'[]'))}catch{stars=new Set()}
     $('source').className=screen.demo?'':'real'
-    $('source').textContent=screen.demo?'Demo · Fictional companies':'BharatStock · '+screen.date
+    $('source').textContent=screen.demo?'Demo · Fictional companies':'BharatStock CSV · '+screen.date
     populateIndustries()
-    $('notice').textContent=[screen.limited?'Penny coverage is limited to the main 200-company screen.':'',
-      screen.rows.some(r=>!r.industry)?'Industry data is incomplete. Sector filters remain available.':''].filter(Boolean).join(' ')
+    $('notice').textContent=[screen.previous?'Showing the last saved session. A newer CSV is pending.':'',
+      screen.limited?'Penny coverage is limited to the main 200-company screen.':''].filter(Boolean).join(' ')
     render()
   }catch{
     screen=null
     $('stocks').replaceChildren()
     $('coverage').textContent=''
     $('source').textContent='Data pending'
-    $('notice').textContent='Growth rankings will appear when BharatStock data is available.'
+    $('notice').textContent='Waiting for the first BharatStock CSV. This screen refreshes automatically.'
   }
 }
 load()

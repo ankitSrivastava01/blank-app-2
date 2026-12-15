@@ -1,6 +1,8 @@
 import json
 import os
 import unittest
+import tempfile
+from pathlib import Path
 from datetime import datetime
 from unittest.mock import Mock, patch
 
@@ -11,7 +13,12 @@ class PublicScreenTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 1, 2, 18, tzinfo=server.IST)
         self.rows = server.examples()
-        server.expires = 0
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        env = patch.dict(os.environ, {"INVESTO_CSV_DIR":folder.name,"BHARATSTOCK_API_KEY":""})
+        env.start()
+        self.addCleanup(env.stop)
 
     def test_output_is_allowlisted(self):
         for row in self.rows:
@@ -44,13 +51,37 @@ class PublicScreenTests(unittest.TestCase):
         with patch.object(server, "request_json", side_effect=[main, main]):
             self.assertEqual(server.fetch(), (main["data"], False))
 
-    def test_industry_profile(self):
-        profile = dict(symbol="A&B", exchange="NSE", industry="Diesel engines", price=45)
-        with patch.object(server, "request_json", return_value=profile) as request, \
-             patch.object(server.time, "sleep"), patch.dict(server.industries, {}, clear=True):
-            server.load_industries(["A&B", "OTHER"])
-            self.assertIn("A%26B", request.call_args_list[0].args[0])
-            self.assertEqual(server.industries, {"A&B":"Diesel engines"})
+    def test_daily_csv(self):
+        for row in self.rows:
+            row["secret"] = "private"
+        with patch.object(server, "fetch", return_value=(self.rows,True)) as fetch:
+            server.refresh_csv(self.folder,self.now.replace(hour=19))
+            server.refresh_csv(self.folder,self.now.replace(hour=20))
+            fetch.assert_called_once()
+        path = self.folder / "screen.csv"
+        self.assertNotIn("private",path.read_text(encoding="utf8"))
+        self.assertEqual(server.read_csv(path,self.now)["rows"],server.derive(self.rows,self.now)["rows"])
+        self.assertTrue(server.read_csv(path,self.now.replace(day=20))["previous"])
+        with patch.object(server, "storage",return_value=self.folder), patch.dict(os.environ,{"PRICE_SOURCE":"csv"}), \
+             patch.object(server,"fetch") as request:
+            self.assertEqual(server.snapshot()["date"],"2026-01-02")
+            request.assert_not_called()
+
+    def test_quota_and_failed_refresh(self):
+        with patch.object(server, "fetch",return_value=(self.rows, True)):
+            server.refresh_csv(self.folder,self.now.replace(hour=19))
+        path = self.folder / "screen.csv"
+        before = path.read_bytes()
+        with patch.object(server,"fetch",side_effect=ValueError("quota")) as request:
+            with self.assertRaises(ValueError):
+                server.refresh_csv(self.folder,self.now.replace(day=5,hour=19))
+            server.refresh_csv(self.folder,self.now.replace(day=5,hour=20))
+            server.refresh_csv(self.folder,self.now.replace(day=6,hour=3))
+            request.assert_called_once()
+            with self.assertRaises(ValueError):
+                server.refresh_csv(self.folder,self.now.replace(day=6,hour=6))
+            self.assertEqual(request.call_count,2)
+        self.assertEqual(path.read_bytes(),before)
 
     def test_missing_and_stale(self):
         self.rows[0]["price_stale"] = True

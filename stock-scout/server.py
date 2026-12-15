@@ -1,6 +1,8 @@
 """InvestoAI's public boundary. The only dynamic response contains derived screens."""
 
+import csv
 import json
+import tempfile
 import logging
 import math
 import os
@@ -10,7 +12,6 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from wsgiref.simple_server import make_server
 
@@ -54,26 +55,6 @@ def fetch():
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         logging.warning("Limited penny coverage (%s)", type(exc).__name__)
         return rows, False
-
-
-industries = {}
-
-
-def load_industries(symbols):
-    for symbol in symbols:
-        try:
-            info = request_json("https://bharatstockapi.com/v1/stocks/" + quote(symbol, safe="") + "?exchange=NSE")
-            if info.get("symbol") == symbol and info.get("exchange") == "NSE":
-                with lock:
-                    industries[symbol] = str(info.get("industry") or "").strip()[:80]
-        except HTTPError as exc:
-            if exc.code != 404:
-                logging.warning("Industry lookup paused (%s)", exc.code)
-                return
-        except (OSError, ValueError, AttributeError):
-            logging.warning("Industry lookup paused")
-            return
-        time.sleep(1)
 
 
 def numeric(value):
@@ -154,38 +135,126 @@ def examples():
             for i, (s,n,sector) in enumerate(companies)]
 
 
+FIELDS = ("last_trade_date", "exchange", "symbol", "company_name", "sector", "industry",
+          "price", "price_stale", *GROWTH, "limited")
+ROOT = PUBLIC.parent.parent
 lock = threading.Lock()
-cached = None
-expires = 0
+worker = None
+
+
+def storage():
+    default = ROOT / ("data" if os.getenv("RENDER") == "true" else ".cache")
+    return Path(os.getenv("INVESTO_CSV_DIR") or default) / "investoai"
+
+
+def target_date(now):
+    day = now.date() - timedelta(days=(now.hour, now.minute) < (18, 30))
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+def read_csv(path, now):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if not rows:
+        raise ValueError("Empty screen")
+    for row in rows:
+        row["price_stale"] = row["price_stale"].lower() != "false"
+        for field in ("price", *GROWTH):
+            row[field] = float(row[field]) if row[field] else None
+    # Reproduce the original session even during a prolonged outage.
+    day = max(date.fromisoformat(r["last_trade_date"]) for r in rows if not r["price_stale"])
+    if day > now.date() - timedelta(days=now.hour < 17):
+        raise ValueError("Future screen")
+    screen = derive(rows, now.replace(year=day.year, month=day.month, day=day.day, hour=19))
+    screen["limited"] = rows[0].get("limited") == "True"
+    screen["previous"] = day < target_date(now)
+    return screen
+
+
+def saved_screen(path, now):
+    try:
+        return read_csv(path, now)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, AttributeError, csv.Error) as exc:
+        logging.warning("Cannot read saved rankings (%s)", type(exc).__name__)
+        return None
+
+
+def refresh_csv(folder, now):
+    path = folder / "screen.csv"
+    target = target_date(now)
+    previous = saved_screen(path, now)
+    if previous and previous["date"] >= target.isoformat():
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    # Exclusive creation coordinates requests, process restarts and workers.
+    # Permit one recovery attempt after the provider's UTC quota reset.
+    recovery = now.date() > target and (now.hour, now.minute) >= (5, 35)
+    marker = folder / (target.isoformat() + (".retry" if recovery else ".attempt"))
+    try:
+        marker.touch(exist_ok=False)
+    except FileExistsError:
+        return
+    rows, expanded = fetch()
+    result = derive(rows, now)
+    if previous and (not expanded or result["date"] <= previous["date"]):
+        return
+    session = [dict(r, limited=not expanded) for r in rows
+               if r.get("last_trade_date") == result["date"] and r.get("price_stale") is False
+               and r.get("exchange") == "NSE"]
+    fd, filename = tempfile.mkstemp(dir=folder)
+    temp = Path(filename)
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8-sig") as stream:
+            writer = csv.DictWriter(stream, fieldnames=FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(session)
+        if read_csv(temp, now)["rows"] != result["rows"]:
+            raise ValueError("CSV validation failed")
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+    for old in folder.glob("????-??-??.*"):
+        if old.suffix in (".attempt", ".retry") and old.stem < target.isoformat():
+            old.unlink(missing_ok=True)
+
+
+def refresh_safely(folder):
+    try:
+        refresh_csv(folder, datetime.now(IST))
+    except Exception as exc:
+        logging.warning("Keeping saved rankings (%s)", exc.code if isinstance(exc, HTTPError)
+                        else type(exc).__name__)
+
+
+def daily_updates(folder):
+    while True:
+        refresh_safely(folder)
+        time.sleep(300)
 
 
 def snapshot():
-    global cached, expires
-    default = "bharatstock" if os.getenv("RENDER") == "true" else "demo"
+    global worker
+    render = os.getenv("RENDER") == "true"
+    folder = storage()
+    path = folder / "screen.csv"
+    default = "bharatstock" if render else ("csv" if path.exists() else "demo")
     source = os.getenv("PRICE_SOURCE", default).strip().lower()
-    if source == "demo" and os.getenv("RENDER") != "true":
+    if source == "demo" and not render:
         return dict(derive(examples(), datetime(2026, 1, 2, 18, tzinfo=IST)), demo=True, date=None)
-    if source != "bharatstock":
+    if source not in ("bharatstock", "csv"):
         return None
-    with lock:
-        if time.monotonic() >= expires:
-            try:
-                rows, expanded = fetch()
-                cached = derive(rows, datetime.now(IST))
-                cached["limited"] = not expanded
-                missing = [r["symbol"] for r in cached["rows"]
-                           if not r["industry"] and r["symbol"] not in industries]
-                if missing:
-                    threading.Thread(target=load_industries, args=(missing,), daemon=True).start()
-                expires = time.monotonic() + 1800
-            except Exception as exc:
-                logging.warning("BharatStock screen unavailable (%s)", exc.code if isinstance(exc, HTTPError)
-                                else type(exc).__name__)
-                cached = None
-                expires = time.monotonic() + 300
-        if cached:
-            return dict(cached, rows=[dict(r, industry=r["industry"] or industries.get(r["symbol"], ""))
-                                      for r in cached["rows"]])
+    if source == "bharatstock" and os.getenv("BHARATSTOCK_API_KEY", "").strip():
+        with lock:
+            if worker is None or not worker.is_alive():
+                if not path.exists():
+                    refresh_safely(folder)
+                worker = threading.Thread(target=daily_updates, args=(folder,), daemon=True)
+                worker.start()
+    return saved_screen(path, datetime.now(IST))
 
 
 def app(environ, start_response):

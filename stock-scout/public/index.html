@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#112f2a">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'">
-  <title>InvestoAI · Growth stocks by price</title>
+  <title>InvestoAI · Top Stocks · Recovery</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
   <header><div class="wrap bar">
     <div class="brand"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#cafa76"/><path fill="#163c31" d="M7 22l5-5v11H7zm8-6 5-5v17h-5zm8-6 5-5v23h-5z"/></svg>InvestoAI</div>
-    <nav><button id="explore" aria-pressed="true">Discover</button><button id="saved" aria-pressed="false">Watchlist <span id="count">0</span></button></nav>
+    <nav><button id="explore" aria-pressed="true">Top Stocks</button><button id="growth" aria-pressed="false">Growth Stocks</button><button id="saved" aria-pressed="false">Watchlist <span id="count">0</span></button></nav>
     <button class="primary" id="method">Ranking formula</button>
   </div></header>
   <main class="wrap">
     <div class="title">
-      <div><h1 id="heading">Growth stocks by price</h1><p>Companies with year-over-year growth in both revenue and profit. Each score is out of 100.</p></div>
+      <div><h1 id="heading">Top Stocks · Recovery</h1><p id="description">Negative over 1 year and 6 months. Positive over 1 month, 1 week and 1 day.</p></div>
       <span id="source">Checking rankings…</span>
     </div>
     <div id="notice" role="status"></div>
@@ -33,10 +33,11 @@
     </section>
     <div class="summary"><h2>Stocks Matching This Screen</h2><span id="coverage"></span></div>
     <div id="stocks" aria-live="polite"></div>
-    <footer>Scores compare reported year-over-year growth. A low share price does not mean a company is undervalued. For research only.</footer>
+    <footer>A low share price does not mean a company is undervalued. For research only.</footer>
   </main>
   <dialog id="help"><button class="close" aria-label="Close">×</button><h2>Ranking formula</h2>
-    <p>We screen up to 200 NSE companies by market capitalisation and up to 200 more below ₹50 from BharatStock. This app uses ₹50 as its penny-stock cutoff. Only companies with a valid price for the latest eligible session and both year-over-year financial growth rates enter the comparison.</p>
+    <p><strong>Top Stocks · Recovery</strong> requires negative returns over both 1 year and 6 months, with positive returns over 1 month, 1 week and 1 trading day. Missing or zero returns cannot qualify. The overall rank uses the highest monthly return first, then the highest daily return, then ticker. Daily changes use consecutive closing prices without corporate action adjustments. The December 14 snapshot uses December 11 NSE equity closes.</p>
+    <p><strong>Growth Stocks</strong> · We screen up to 200 NSE companies by market capitalisation and up to 200 more below ₹50 from BharatStock. This app uses ₹50 as its penny-stock cutoff. Only companies with a valid price for the latest eligible session and both year-over-year financial growth rates enter the comparison.</p>
     <p><strong>Growth score = 50% × revenue growth percentile + 50% × profit growth percentile.</strong></p>
     <p>Each percentile runs from 0 to 100. We rank values from lowest to highest, average tied ranks, then calculate 100 × (rank − 1) ÷ (company count − 1). The numbers shown are rounded scores, not growth percentages.</p>
     <p>We show only companies with positive growth on both measures. We group by share price, rank by rounded score, and break ties by ticker. Filters keep each company’s original rank. Reporting periods can differ.</p>

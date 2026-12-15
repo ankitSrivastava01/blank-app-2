@@ -24,7 +24,7 @@ def document(result):
 def show():
     import streamlit as st
 
-    st.set_page_config(page_title="InvestoAI · Growth stocks by price", layout="wide")
+    st.set_page_config(page_title="InvestoAI · Top Stocks and Growth Stocks", layout="wide")
     st.markdown("""<style>header[data-testid="stHeader"]{display:none}
         .block-container{padding:0;max-width:none}
         .stVerticalBlock{gap:0}

@@ -30,6 +30,26 @@ class PublicScreenTests(unittest.TestCase):
             self.assertTrue(0 <= row["score"] <= 100)
         self.assertNotIn("private", json.dumps(result))
 
+    def test_recovery_rules(self):
+        row = dict(self.rows[0], return_1y=-1, return_6m=-1, return_1m=2,
+                   return_1w=1, return_1d=1, profit_growth_yoy=None)
+        rows = [dict(row,symbol="A"),dict(row,symbol="B",return_1d=2),
+                dict(row,symbol="C",return_1m=3)]
+        for k in server.RETURNS:
+            for value in (0,None,-row[k]):
+                rows.append(dict(row, **{k:value}))
+        result = server.recovery_screen(rows,self.now.date())
+        self.assertEqual([r["symbol"] for r in result["rows"]],["C","B","A"])
+        self.assertNotIn("return_", json.dumps(result))
+
+    def test_consecutive_closes(self):
+        from datetime import date
+        rows = [dict(symbol="AAA",price=101,last_trade_date="2026-12-14")]
+        server.add_daily_returns(rows,date(2026,12,14),date(2026,12,10),{"AAA":100})
+        self.assertNotIn("return_1d",rows[0])
+        server.add_daily_returns(rows,date(2026,12,14),date(2026,12,11),{"AAA":100})
+        self.assertAlmostEqual(rows[0]["return_1d"],1)
+
     def test_weighting_and_ties(self):
         for i, row in enumerate(self.rows):
             row.update(revenue_growth_yoy=i+1, profit_growth_yoy=10)

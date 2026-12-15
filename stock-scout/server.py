@@ -23,6 +23,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 ENDPOINT = ("https://bharatstockapi.com/v1/screener?exchange=NSE&page=1&page_size=200"
             "&sort_by=market_cap&sort_order=desc")
 GROWTH = ("revenue_growth_yoy", "profit_growth_yoy")
+RETURNS = ("return_1y", "return_6m", "return_1m", "return_1w", "return_1d")
 LIMITS = (10, 25, 50, 100, 500, 1000, 2000)
 BANDS = ("Under ₹10", "₹10 to <₹25", "₹25 to <₹50", "₹50 to <₹100", "₹100 to <₹500", "₹500 to <₹1,000",
          "₹1,000 to <₹2,000", "₹2,000 and above")
@@ -65,6 +66,38 @@ def percentile(values, value):
     lower = sum(v < value for v in values)
     tied = values.count(value)
     return (lower + (tied - 1) / 2) / (len(values) - 1)
+
+
+def recovery_screen(rows, session):
+    matches = []
+    compared = 0
+    for row in rows:
+        if not numeric(row.get("price")) or row["price"] <= 0:
+            continue
+        if not all(numeric(row.get(k)) for k in RETURNS):
+            continue
+        compared += 1
+        year, half, month, week, day = (row[k] for k in RETURNS)
+        if year < 0 and half < 0 and month > 0 and week > 0 and day > 0:
+            matches.append(row)
+    matches.sort(key=lambda r: (-r["return_1m"], -r["return_1d"], r["symbol"]))
+    return dict(date=session.isoformat(), compared=compared, rows=[
+        dict(symbol=r["symbol"], name=str(r.get("company_name") or r["symbol"])[:120],
+             sector=str(r.get("sector") or "Sector unavailable")[:80],
+             industry=str(r.get("industry") or "").strip()[:80],
+             category=sum(r["price"] >= limit for limit in LIMITS))
+        for r in matches])
+
+
+def add_daily_returns(rows, session, prior_date, closes):
+    expected = session - timedelta(days=3 if session.weekday() == 0 else 1)
+    if prior_date != expected:
+        return
+    for row in rows:
+        previous = closes.get(row["symbol"])
+        if (row.get("last_trade_date") == session.isoformat() and not numeric(row.get("return_1d"))
+                and numeric(previous) and previous > 0 and numeric(row.get("price"))):
+            row["return_1d"] = 100 * (row["price"] / previous - 1)
 
 
 def derive(rows, now):
@@ -110,7 +143,8 @@ def derive(rows, now):
             "profit": round(100 * profit),
         })
     ranked.sort(key=lambda r: (-r["score"], r["symbol"]))
-    return {"date": session.isoformat(), "rows": ranked, "categories": BANDS, "compared": len(cohort)}
+    return {"date": session.isoformat(), "rows": ranked, "categories": BANDS, "compared": len(cohort),
+            "recovery": recovery_screen(sessions[session].values(), session)}
 
 
 def examples():
@@ -130,13 +164,14 @@ def examples():
     ]
     return [dict(symbol=s, company_name=n, sector=sector, industry=sector, exchange="NSE", price_stale=False,
                  last_trade_date="2026-01-02", price=(36,75,320,810,1340,2410)[i%6]+i/2 if i<18 else (5,6,8,12,17,23)[i-18],
+                 return_1y=-i, return_6m=-3, return_1m=i, return_1w=2, return_1d=i%3-1,
                  revenue_growth_yoy=[27,19,11,24,8,21,15,14,25,9,29,6,11,7,15,5,3,10,16,22,7,18,23,13][i],
                  profit_growth_yoy=[21,25,11,28,18,26,9,14,24,16,19,12,13,5,6,7,2,10,17,22,8,15,20,12][i])
             for i, (s,n,sector) in enumerate(companies)]
 
 
 FIELDS = ("last_trade_date", "exchange", "symbol", "company_name", "sector", "industry",
-          "price", "price_stale", *GROWTH, "limited")
+          "price", "price_stale", *GROWTH, *RETURNS, "limited")
 ROOT = PUBLIC.parent.parent
 FALLBACK = PUBLIC.parent / "rankings.csv"
 lock = threading.Lock()
@@ -162,8 +197,8 @@ def read_csv(path, now):
         raise ValueError("Empty screen")
     for row in rows:
         row["price_stale"] = row["price_stale"].lower() != "false"
-        for field in ("price", *GROWTH):
-            row[field] = float(row[field]) if row[field] else None
+        for field in ("price", *GROWTH, *RETURNS):
+            row[field] = float(row[field]) if row.get(field) else None
     # Reproduce the original session even during a prolonged outage.
     day = max(date.fromisoformat(r["last_trade_date"]) for r in rows if not r["price_stale"])
     if day > now.date() - timedelta(days=now.hour < 17):
@@ -182,6 +217,14 @@ def saved_screen(path, now):
     except (OSError, ValueError, KeyError, AttributeError, csv.Error) as exc:
         logging.warning("Cannot read saved rankings (%s)", type(exc).__name__)
         return None
+
+
+def bundled_recovery():
+    with FALLBACK.with_name("recovery.csv").open(encoding="utf-8", newline="") as stream:
+        entries = list(csv.DictReader(stream))
+    return dict(date=entries[0]["date"], compared=int(entries[0]["compared"]),
+                rows=[dict(symbol=r["symbol"], name=r["name"], sector=r["sector"],
+                           industry=r["industry"], category=int(r["category"])) for r in entries])
 
 
 def bundled_screen(now):
@@ -233,6 +276,13 @@ def refresh_csv(folder, now):
     session = [dict(r, limited=not expanded) for r in rows
                if r.get("last_trade_date") == result["date"] and r.get("price_stale") is False
                and r.get("exchange") == "NSE"]
+    if previous:
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            closes = {r["symbol"]: float(r["price"]) for r in csv.DictReader(stream)
+                      if r["last_trade_date"] == previous["date"] and r["exchange"] == "NSE"
+                      and r["price_stale"].lower() == "false" and r["price"]}
+        add_daily_returns(session, date.fromisoformat(result["date"]),
+                          date.fromisoformat(previous["date"]), closes)
     fd, filename = tempfile.mkstemp(dir=folder)
     temp = Path(filename)
     try:
@@ -282,11 +332,17 @@ def snapshot():
                 worker.start()
     now = datetime.now(IST)
     saved = saved_screen(path, now)
-    if saved and not saved["previous"]:
-        return saved
-    fallback = bundled_screen(now)
-    if fallback and (not saved or fallback["date"] > saved["date"]):
-        return fallback
+    if not saved or saved["previous"]:
+        fallback = bundled_screen(now)
+        if fallback and (not saved or fallback["date"] > saved["date"]):
+            saved = fallback
+    if saved and not saved.get("recovery", {}).get("compared"):
+        try:
+            recovery = bundled_recovery()
+            if recovery["date"] <= saved["date"]:
+                saved = dict(saved, recovery=recovery)
+        except (OSError, ValueError, IndexError, KeyError, csv.Error):
+            logging.warning("Saved recovery screen unavailable")
     return saved
 
 

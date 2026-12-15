@@ -2,6 +2,8 @@
 const $=id=>document.getElementById(id)
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 let data=null, recovery=true, screen=null, saved=false, penny=false, limit=3, stars=new Set()
+let browsing=false,page=0
+const pageSize=50
 function populateIndustries(){
   const select=$('industry'), current=select.value
   select.replaceChildren(new Option(screen.rows.some(r=>r.industry)?'All industries':'All sectors',''))
@@ -27,24 +29,49 @@ function stock(row,rank){
       <span class="logo" style="background:${colors[row.symbol.charCodeAt(0)%6]}">${esc(row.symbol.slice(0,2))}</span>
       <div><strong>${esc(row.name)}</strong><small>${esc(row.exchange||'NSE')} · ${esc(row.symbol)} · ${esc(row.industry||row.sector)}</small></div>
     </div>
-    ${recovery?`<b class="overall">#${row.overall}</b>`:`<span>${row.revenue}</span><span>${row.profit}</span><b class="score">${row.score}</b>`}
+    ${browsing?'':recovery?`<b class="overall">#${row.overall}</b>`:`<span>${row.revenue}</span><span>${row.profit}</span><b class="score">${row.score}</b>`}
     <button class="mark" aria-label="Watch ${esc(row.exchange||'NSE')} ${esc(row.symbol)}" aria-pressed="${on}" data-star="${esc(listingKey(row))}">
       <svg viewBox="0 0 24 24" width="21" height="21" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7"><path d="M6 4Q6 3 8 3H16Q18 3 18 4V21L12 17L6 21Z"/></svg>
     </button></div>`
 }
+function renderDirectory(q,filter,exchange){
+  const matches=screen.rows.filter(r=>(!exchange||exchange===r.exchange)
+    &&(!filter||filter==='sector:'+r.sector)&&(!saved||stars.has(listingKey(r)))
+    &&(r.symbol+' '+r.name).toLowerCase().includes(q))
+  const pages=Math.ceil(matches.length/pageSize)
+  page=Math.min(page,Math.max(0,pages-1))
+  const start=page*pageSize
+  $('coverage').textContent=matches.length.toLocaleString('en-IN')+' listings · '+screen.totals.NSE+' NSE + '+screen.totals.BSE+' BSE in CSV'
+  $('pager').hidden=pages<2
+  $('pageInfo').textContent='Page '+(page+1)+' of '+pages
+  $('prev').disabled=page===0
+  $('next').disabled=page+1>=pages
+  $('stocks').innerHTML=matches.slice(start,start+pageSize).map((r,i)=>stock(r,start+i+1)).join('')||
+    '<p class="empty">No matching listings. <button id="reset">Clear filters</button></p>'
+}
 function render(){
-  $('explore').setAttribute('aria-pressed',recovery&&!saved)
-  $('growth').setAttribute('aria-pressed',!recovery&&!saved)
+  $('explore').setAttribute('aria-pressed',!browsing&&recovery&&!saved)
+  $('growth').setAttribute('aria-pressed',!browsing&&!recovery&&!saved)
+  $('all').setAttribute('aria-pressed',browsing&&!saved)
+  $('stocks').classList.toggle('directory',browsing)
+  $('modes').hidden=$('penny').hidden=browsing
+  $('pager').hidden=true
+  $('sectionTitle').textContent=browsing?'Company directory':'Stocks Matching This Screen'
   $('stocks').classList.toggle('recovery',recovery)
   $('description').textContent=recovery?'Negative over 1 year and 6 months. Positive over 1 month, 1 week and 1 day.':'Companies with year-over-year growth in both revenue and profit. Each score is out of 100.'
   $('saved').setAttribute('aria-pressed',saved)
   $('penny').setAttribute('aria-pressed',penny)
   $('heading').textContent=saved?'Your watchlist':recovery?'Top Stocks · Recovery':'Growth stocks by price'
+  if(browsing){
+    $('heading').textContent=saved?'Your watchlist':'All Stocks'
+    $('description').textContent='Browse NSE and BSE listings alphabetically. Companies listed on both exchanges appear twice.'
+  }
   $('count').textContent=stars.size
   if(!screen)return
   const q=$('query').value.trim().toLowerCase()
   const filter=$('industry').value
   const exchange=$('exchange').value
+  if(browsing)return renderDirectory(q,filter,exchange)
   let shown=0
   const cards=screen.categories.map((label,i)=>{
     if(penny&&i>=3)return ''
@@ -65,9 +92,19 @@ function render(){
   $('coverage').textContent=shown+' shown · '+screen.compared+' listings screened'+(screen.totals?' · '+screen.totals.NSE+' NSE + '+screen.totals.BSE+' BSE downloaded':'')
   $('stocks').innerHTML=cards||'<p class="empty">'+(saved?'No saved stocks match this screen.':'No matches in this screen.')+' <button id="reset">Clear filters</button></p>'
 }
-function view(on){saved=on;$('query').value='';render()}
+function view(on){saved=on;page=0;$('query').value='';render()}
 function chooseScreen(){
   if(!data)return
+  if(browsing){
+    screen=data.directory
+    $('exchange').disabled=false
+    $('exchange').options[0].textContent='Both exchanges'
+    $('source').textContent='Directory CSV · '+screen.date
+    $('notice').textContent=''
+    populateIndustries()
+    render()
+    return
+  }
   const result=recovery?data.recovery:data
   screen=recovery?{...data,totals:result?.totals,rows:(result?.rows||[]).map((row,i)=>({...row,overall:i+1})),compared:result?.compared||0}:data
   $('exchange').disabled=!result?.totals
@@ -83,7 +120,10 @@ function chooseScreen(){
   render()
 }
 function switchTab(on){
-  recovery=on
+  browsing=on==='all'
+  recovery=on===true
+  page=0
+  $('exchange').value=''
   saved=false
   $('query').value=''
   $('industry').value=''
@@ -91,10 +131,11 @@ function switchTab(on){
 }
 $('explore').onclick=()=>switchTab(true)
 $('growth').onclick=()=>switchTab(false)
+$('all').onclick=()=>switchTab('all')
+$('prev').onclick=()=>{page--;render()}
+$('next').onclick=()=>{page++;render()}
 $('saved').onclick=()=>view(!saved)
-$('query').oninput=render
-$('industry').onchange=render
-$('exchange').onchange=render
+$('query').oninput=$('industry').onchange=$('exchange').onchange=()=>{page=0;render()}
 $('penny').onclick=()=>{penny=!penny;render()}
 $('modes').onclick=e=>{
   const button=e.target.closest('[data-limit]')

@@ -12,6 +12,7 @@ import time
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -115,6 +116,16 @@ def add_daily_returns(rows, session, prior_date, closes):
         if (row.get("last_trade_date") == session.isoformat() and not numeric(row.get("return_1d"))
                 and numeric(previous) and previous > 0 and numeric(row.get("price"))):
             row["return_1d"] = 100 * (row["price"] / previous - 1)
+
+
+@lru_cache(maxsize=1)
+def directory():
+    with PUBLIC.with_name("directory.csv").open(encoding="utf-8", newline="") as stream:
+        entries = list(csv.DictReader(stream))
+    listings = [dict(exchange=r["exchange"], symbol=r["symbol"], name=r["name"],
+                     sector=r["sector"] or "Sector unavailable") for r in entries]
+    return dict(date=min(r["downloaded"] for r in entries), rows=listings,
+                totals=dict(Counter(r["exchange"] for r in listings)))
 
 
 def derive(rows, now):
@@ -355,7 +366,8 @@ def snapshot():
     default = "bharatstock" if render else ("csv" if path.exists() else "demo")
     source = os.getenv("PRICE_SOURCE", default).strip().lower()
     if source == "demo" and not render:
-        return dict(derive(examples(), datetime(2026, 1, 2, 18, tzinfo=IST)), demo=True, date=None)
+        return dict(derive(examples(), datetime(2026, 1, 2, 18, tzinfo=IST)), demo=True, date=None,
+                    directory=directory())
     if source not in ("bharatstock", "csv"):
         return None
     if source == "bharatstock" and os.getenv("BHARATSTOCK_API_KEY", "").strip():
@@ -376,6 +388,8 @@ def snapshot():
                 saved = dict(saved, recovery=recovery)
         except (OSError, ValueError, IndexError, KeyError, csv.Error):
             logging.warning("Saved recovery screen unavailable")
+    if saved:
+        saved = dict(saved, directory=directory())
     if saved and update_status and (saved["previous"] or not saved.get("totals")):
         return dict(saved, update_status=update_status)
     return saved

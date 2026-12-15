@@ -32,6 +32,15 @@ class PublicScreenTests(unittest.TestCase):
             self.assertTrue(0 <= row["score"] <= 100)
         self.assertNotIn("private", json.dumps(result))
 
+    def test_directory_works_without_provider(self):
+        with patch.dict(os.environ, {"RENDER":"true","PRICE_SOURCE":"csv"}), \
+             patch.object(server, "request_json") as api:
+            result = server.snapshot()["directory"]
+            api.assert_not_called()
+        self.assertEqual(result["totals"], {"NSE":3235,"BSE":4866})
+        self.assertEqual(len({(r["exchange"],r["symbol"]) for r in result["rows"]}),8101)
+        self.assertTrue(all(set(r)=={"exchange","symbol","name","sector"} for r in result["rows"]))
+
     def test_recovery_rules(self):
         row = dict(self.rows[0], return_1y=-1, return_6m=-1, return_1m=2,
                    return_1w=1, return_1d=1, profit_growth_yoy=None)

@@ -1,10 +1,10 @@
 # InvestoAI — Growth stocks by price
 
-Run `python stock-scout/server.py` from the repository root to read .cache/investoai/screen.csv if present or preview fictional examples at http://127.0.0.1:8510. Verify with `python -m unittest discover -s stock-scout`. Only the public assets and a derived response are served. The browser stores saved symbols on the device.
+Run `python investoai/server.py` from the repository root to read .cache/investoai/screen.csv if present or preview fictional examples at http://127.0.0.1:8510. Verify with `python -m unittest discover -s investoai`. Only the public assets and a derived response are served. The browser stores saved symbols on the device.
 
 ## Render
 
-Use the root Blueprint for the existing InvestoAI service or `stock-scout/render.yaml` for a separate service. Run this as a Python web service, not a static site. The build installs `stock-scout/requirements.txt` and the start command is `gunicorn --chdir stock-scout --bind 0.0.0.0:$PORT --threads 4 server:app`.
+Use the root Blueprint for the existing InvestoAI service or `investoai/render.yaml` for a separate service. Run this as a Python web service, not a static site. The build installs `investoai/requirements.txt` and the start command is `gunicorn --chdir investoai --bind 0.0.0.0:$PORT --threads 4 server:app`.
 
 Set `PRICE_SOURCE=bharatstock` and enter `BHARATSTOCK_API_KEY` only in the Render service's secret environment settings. No other services or database are required. Use a paid subscription appropriate for the intended public use and confirm the [BharatStock terms](https://bharatstockapi.com/terms) apply to the product. Disable public access if permissions lapse. Render never falls back to examples.
 
@@ -18,6 +18,6 @@ Only a complete successful calculation replaces recovery.json. The worker retrie
 
 ## Financial growth refresh
 
-BharatStock is used independently for financial growth when the API key is present. While the service runs, it checks every five minutes for the weekday session due at 18:30 IST. A missed run is caught up on startup. Each refresh uses one request per page of up to 200 listings on each exchange. It verifies page counts and listing identities before publishing. Listings use exchange and symbol together, so one issuer may appear twice. At least a quarter of each exchange must have valid prices for the session. Recovery requires consecutive closes on the same exchange. Older NSE-only samples remain labeled when full data is unavailable. A failed or missing session can get one additional attempt after 05:35 IST the next day. Attempt files prevent duplicate downloads across restarts. The updater validates the temporary CSV before replacing the previous session. The UI labels older results with their date. Only derived rankings reach the browser.
+BharatStock is used independently for financial growth when the API key is present. While the service runs, it checks every five minutes for the weekday session due at 18:30 IST. A missed run is caught up on startup. Each refresh uses one request per page of up to 200 listings on each exchange. It verifies page counts and listing identities before publishing. Listings use exchange and symbol together, so one issuer may appear twice. At least a quarter of each exchange must have valid prices for the session. Older NSE-only growth samples remain labeled when full data is unavailable. A failed or missing session can get one additional attempt after 05:35 IST the next day. Attempt files prevent duplicate downloads across restarts. The updater validates the temporary CSV before replacing the previous session. The UI labels older results with their date. Only derived rankings reach the browser.
 
 The penny toggle selects the first three price brackets below INR 50. The dropdown uses industries when present and otherwise provides sector filters.

@@ -3,8 +3,8 @@ services:
     name: investoai
     runtime: python
     plan: starter
-    buildCommand: python -m pip install -r stock-scout/requirements.txt
-    startCommand: gunicorn --chdir stock-scout --bind 0.0.0.0:$PORT --threads 4 server:app
+    buildCommand: python -m pip install -r investoai/requirements.txt
+    startCommand: gunicorn --chdir investoai --bind 0.0.0.0:$PORT --threads 4 server:app
     healthCheckPath: /health
     domains:
       - investoai.in

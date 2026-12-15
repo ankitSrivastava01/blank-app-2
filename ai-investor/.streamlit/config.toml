@@ -1,5 +1,4 @@
 [server]
-# Keep personal research on loopback. Hosted start commands override this address.
 address = "127.0.0.1"
 headless = true
 fileWatcherType = "none"
@@ -7,19 +6,3 @@ fileWatcherType = "none"
 [client]
 showErrorDetails = false
 toolbarMode = "minimal"
-
-[logger]
-level = "info"
-
-[theme]
-base = "dark"
-primaryColor = "#61dfc0"
-backgroundColor = "#0a101b"
-secondaryBackgroundColor = "#151f30"
-textColor = "#edf4fb"
-linkColor = "#8de6d1"
-borderColor = "#29384d"
-showWidgetBorder = true
-baseRadius = "0.65rem"
-font = "sans serif"
-chartCategoricalColors = ["#61dfc0", "#7ba9fa", "#d3a0fb", "#f0c16e"]

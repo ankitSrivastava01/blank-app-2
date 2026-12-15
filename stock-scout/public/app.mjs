@@ -17,17 +17,18 @@ function populateIndustries(){
   if(select.selectedIndex<0)select.selectedIndex=0
 }
 const storageKey=()=>screen.demo?'growth-demo':'growth-nse'
+const listingKey=row=>row.exchange==='BSE'?'BSE:'+row.symbol:row.symbol
 const colors=['#cdebdc','#dbe8ff','#f9e2cf','#e9e2fa','#f8edbe','#d5edef']
 function stock(row,rank){
-  const on=stars.has(row.symbol)
+  const on=stars.has(listingKey(row))
   return `<div class="row">
     <span class="rank">${rank}</span>
     <div class="company">
       <span class="logo" style="background:${colors[row.symbol.charCodeAt(0)%6]}">${esc(row.symbol.slice(0,2))}</span>
-      <div><strong>${esc(row.name)}</strong><small>${esc(row.symbol)} · ${esc(row.industry||row.sector)}</small></div>
+      <div><strong>${esc(row.name)}</strong><small>${esc(row.exchange||'NSE')} · ${esc(row.symbol)} · ${esc(row.industry||row.sector)}</small></div>
     </div>
     ${recovery?`<b class="overall">#${row.overall}</b>`:`<span>${row.revenue}</span><span>${row.profit}</span><b class="score">${row.score}</b>`}
-    <button class="mark" aria-label="Watch ${esc(row.symbol)}" aria-pressed="${on}" data-star="${esc(row.symbol)}">
+    <button class="mark" aria-label="Watch ${esc(row.exchange||'NSE')} ${esc(row.symbol)}" aria-pressed="${on}" data-star="${esc(listingKey(row))}">
       <svg viewBox="0 0 24 24" width="21" height="21" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7"><path d="M6 4Q6 3 8 3H16Q18 3 18 4V21L12 17L6 21Z"/></svg>
     </button></div>`
 }
@@ -43,14 +44,16 @@ function render(){
   if(!screen)return
   const q=$('query').value.trim().toLowerCase()
   const filter=$('industry').value
+  const exchange=$('exchange').value
   let shown=0
   const cards=screen.categories.map((label,i)=>{
     if(penny&&i>=3)return ''
     const rows=screen.rows.filter(row=>row.category===i)
       .map((row,index)=>({row,rank:index+1}))
-      .filter(({row})=>(!saved||stars.has(row.symbol))&&(row.symbol+' '+row.name).toLowerCase().includes(q))
+      .filter(({row})=>!exchange||exchange===(row.exchange||'NSE'))
+      .filter(({row})=>(!saved||stars.has(listingKey(row)))&&(row.symbol+' '+row.name).toLowerCase().includes(q))
       .filter(({row})=>!filter||filter==='industry:'+row.industry||filter==='sector:'+row.sector)
-    if(rows.length===0&&(recovery||q||saved||filter||penny))return ''
+    if(rows.length===0&&(recovery||q||saved||filter||penny||exchange))return ''
     const visible=rows.slice(0,limit||rows.length)
     shown+=visible.length
     return `<section class="card">
@@ -59,18 +62,22 @@ function render(){
       ${visible.map(({row,rank})=>stock(row,rank)).join('')}
     </section>`
   }).join('')
-  $('coverage').textContent=shown+' shown · '+screen.compared+' companies screened'
+  $('coverage').textContent=shown+' shown · '+screen.compared+' listings screened'+(screen.totals?' · '+screen.totals.NSE+' NSE + '+screen.totals.BSE+' BSE downloaded':'')
   $('stocks').innerHTML=cards||'<p class="empty">'+(saved?'No saved stocks match this screen.':'No matches in this screen.')+' <button id="reset">Clear filters</button></p>'
 }
 function view(on){saved=on;$('query').value='';render()}
 function chooseScreen(){
   if(!data)return
   const result=recovery?data.recovery:data
-  screen=recovery?{...data,rows:(result?.rows||[]).map((row,i)=>({...row,overall:i+1})),compared:result?.compared||0}:data
+  screen=recovery?{...data,totals:result?.totals,rows:(result?.rows||[]).map((row,i)=>({...row,overall:i+1})),compared:result?.compared||0}:data
+  $('exchange').disabled=!result?.totals
+  $('exchange').options[0].textContent=result?.totals?'Both exchanges':'NSE only'
+  if(!result?.totals)$('exchange').value=''
   $('source').textContent=data.demo?'Demo · Fictional companies':result?.compared?'Saved CSV · '+result.date:'Recovery data pending'
   $('notice').textContent=[
+    data.update_status,
     recovery&&!result?.compared?'Waiting for all five return periods.':(data.previous||result?.date<data.date)?'Showing the last saved session. A newer CSV is pending.':'',
-    data.limited&&result?.date===data.date?'Penny coverage is limited to the main 200-company screen.':''
+    !data.demo&&result?.compared&&!result.totals?'This saved sample covers NSE only. Full NSE and BSE results are pending.':''
   ].filter(Boolean).join(' ')
   populateIndustries()
   render()
@@ -87,6 +94,7 @@ $('growth').onclick=()=>switchTab(false)
 $('saved').onclick=()=>view(!saved)
 $('query').oninput=render
 $('industry').onchange=render
+$('exchange').onchange=render
 $('penny').onclick=()=>{penny=!penny;render()}
 $('modes').onclick=e=>{
   const button=e.target.closest('[data-limit]')
@@ -96,7 +104,7 @@ $('modes').onclick=e=>{
   render()
 }
 $('stocks').onclick=e=>{
-  if(e.target.id==='reset'){penny=false;$('industry').value='';$('query').value='';render();return}
+  if(e.target.id==='reset'){penny=false;$('exchange').value='';$('industry').value='';$('query').value='';render();return}
   const button=e.target.closest('[data-star]')
   if(!button)return
   const symbol=button.dataset.star

@@ -13,6 +13,8 @@ class PublicScreenTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 1, 2, 18, tzinfo=server.IST)
         self.rows = server.examples()
+        for row in self.rows[12:]:
+            row["exchange"] = "BSE"
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
@@ -26,7 +28,7 @@ class PublicScreenTests(unittest.TestCase):
         result = server.derive(self.rows, self.now)
         self.assertEqual(result["date"], "2026-01-02")
         for row in result["rows"]:
-            self.assertEqual(set(row), {"name","sector","industry","symbol","score","category","revenue","profit"})
+            self.assertEqual(set(row), {"exchange","name","sector","industry","symbol","score","category","revenue","profit"})
             self.assertTrue(0 <= row["score"] <= 100)
         self.assertNotIn("private", json.dumps(result))
 
@@ -44,10 +46,10 @@ class PublicScreenTests(unittest.TestCase):
 
     def test_consecutive_closes(self):
         from datetime import date
-        rows = [dict(symbol="AAA",price=101,last_trade_date="2026-12-14")]
-        server.add_daily_returns(rows,date(2026,12,14),date(2026,12,10),{"AAA":100})
+        rows = [dict(exchange="NSE",symbol="AAA",price=101,last_trade_date="2026-12-14")]
+        server.add_daily_returns(rows,date(2026,12,14),date(2026,12,10),{("NSE","AAA"):100,("BSE","AAA"):110})
         self.assertNotIn("return_1d",rows[0])
-        server.add_daily_returns(rows,date(2026,12,14),date(2026,12,11),{"AAA":100})
+        server.add_daily_returns(rows,date(2026,12,14),date(2026,12,11),{("NSE","AAA"):100,("BSE","AAA"):110})
         self.assertAlmostEqual(rows[0]["return_1d"],1)
 
     def test_weighting_and_ties(self):
@@ -63,18 +65,41 @@ class PublicScreenTests(unittest.TestCase):
         bands = {r["symbol"]:r["category"] for r in server.derive(self.rows,self.now)["rows"]}
         self.assertEqual([bands[r["symbol"]] for r in self.rows[:9]], [0,1,2,2,3,4,5,6,7])
 
-    def test_penny_supplement(self):
-        main = {"data": self.rows[:18]}
-        extra = {"data": [self.rows[0], *self.rows[18:]]}
-        with patch.object(server, "request_json", side_effect=[main, extra]):
-            self.assertEqual(server.fetch(), (self.rows, True))
-        with patch.object(server, "request_json", side_effect=[main, main]):
-            self.assertEqual(server.fetch(), (main["data"], False))
+    def test_both_exchanges_paginated(self):
+        pages = [dict(data=self.rows[i:i+6],
+                      pagination=dict(page=(i//6)%2+1,page_size=6,total_items=12,total_pages=2))
+                 for i in range(0,24,6)]
+        with patch.object(server.time, "sleep"), patch.object(server, "request_json", side_effect=pages) as api:
+            self.assertEqual(server.fetch(), self.rows)
+            self.assertIn("exchange=BSE&page=2", api.call_args.args[0])
+        with patch.object(server.time, "sleep"), patch.object(server, "request_json",side_effect=[pages[0],pages[0]]):
+            with self.assertRaises(ValueError):
+                server.fetch()
+        pages[-1]["data"].pop()
+        with patch.object(server.time, "sleep"), patch.object(server, "request_json",side_effect=pages):
+            with self.assertRaises(ValueError):
+                server.fetch()
+
+    def test_same_symbol_distinct_exchanges(self):
+        self.rows[12]["symbol"]=self.rows[0]["symbol"]
+        screen=server.derive(self.rows,self.now)
+        self.assertEqual({r["exchange"] for r in screen["rows"] if r["symbol"]==self.rows[0]["symbol"]},{"NSE","BSE"})
+
+    def test_incomplete_exchange_does_not_replace_csv(self):
+        with patch.object(server,"fetch",return_value=self.rows):
+            server.refresh_csv(self.folder,self.now.replace(hour=19))
+        path=self.folder/"screen.csv"
+        before=path.read_bytes()
+        self.assertEqual(server.read_csv(path,self.now)["totals"],{"NSE":12,"BSE":12})
+        missing=[dict(r,last_trade_date="2026-01-05") for r in self.rows[:12]]
+        with patch.object(server,"fetch",return_value=missing), self.assertRaises(ValueError):
+            server.refresh_csv(self.folder,self.now.replace(day=5,hour=19))
+        self.assertEqual(before,path.read_bytes())
 
     def test_daily_csv(self):
         for row in self.rows:
             row["secret"] = "private"
-        with patch.object(server, "fetch", return_value=(self.rows,True)) as fetch:
+        with patch.object(server, "fetch", return_value=self.rows) as fetch:
             server.refresh_csv(self.folder,self.now.replace(hour=19))
             server.refresh_csv(self.folder,self.now.replace(hour=20))
             fetch.assert_called_once()
@@ -89,7 +114,7 @@ class PublicScreenTests(unittest.TestCase):
             request.assert_not_called()
 
     def test_quota_and_failed_refresh(self):
-        with patch.object(server, "fetch",return_value=(self.rows, True)):
+        with patch.object(server, "fetch",return_value=self.rows):
             server.refresh_csv(self.folder,self.now.replace(hour=19))
         path = self.folder / "screen.csv"
         before = path.read_bytes()

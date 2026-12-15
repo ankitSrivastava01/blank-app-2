@@ -28,6 +28,7 @@
         <button aria-pressed="false" data-limit="0">All matches</button>
       </div>
       <button id="penny" aria-pressed="false">Penny stocks · Under ₹50</button>
+      <select id="exchange" aria-label="Filter by exchange"><option value="">Both exchanges</option><option>NSE</option><option>BSE</option></select>
       <select id="industry" aria-label="Filter by industry or sector"><option value="">All industries</option></select>
       <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="query" aria-label="Search stocks" placeholder="Search company or ticker"></label>
     </section>
@@ -37,7 +38,8 @@
   </main>
   <dialog id="help"><button class="close" aria-label="Close">×</button><h2>Ranking formula</h2>
     <p><strong>Top Stocks · Recovery</strong> requires negative returns over both 1 year and 6 months, with positive returns over 1 month, 1 week and 1 trading day. Missing or zero returns cannot qualify. The overall rank uses the highest monthly return first, then the highest daily return, then ticker. Daily changes use consecutive closing prices without corporate action adjustments. The December 14 snapshot uses December 11 NSE equity closes.</p>
-    <p><strong>Growth Stocks</strong> · We screen up to 200 NSE companies by market capitalisation and up to 200 more below ₹50 from BharatStock. This app uses ₹50 as its penny-stock cutoff. Only companies with a valid price for the latest eligible session and both year-over-year financial growth rates enter the comparison.</p>
+    <p>Daily downloads request every NSE and BSE listing available in BharatStock’s screener. A company on both exchanges can appear twice. Each listing is measured against its own exchange history. Older NSE samples are marked separately.</p>
+    <p><strong>Growth Stocks</strong> · Only listings with a valid session price and both year-over-year financial growth rates enter the comparison. The penny-stock filter selects prices below ₹50.</p>
     <p><strong>Growth score = 50% × revenue growth percentile + 50% × profit growth percentile.</strong></p>
     <p>Each percentile runs from 0 to 100. We rank values from lowest to highest, average tied ranks, then calculate 100 × (rank − 1) ÷ (company count − 1). The numbers shown are rounded scores, not growth percentages.</p>
     <p>We show only companies with positive growth on both measures. We group by share price, rank by rounded score, and break ties by ticker. Filters keep each company’s original rank. Reporting periods can differ.</p>

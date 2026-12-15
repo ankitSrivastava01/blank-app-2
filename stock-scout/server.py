@@ -9,6 +9,8 @@ import os
 import re
 import threading
 import time
+from bisect import bisect_left, bisect_right
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError
@@ -20,7 +22,8 @@ PUBLIC = Path(__file__).parent / "public"
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.mjs": ("app.mjs", "text/javascript")}
 IST = timezone(timedelta(hours=5, minutes=30))
-ENDPOINT = ("https://bharatstockapi.com/v1/screener?exchange=NSE&page=1&page_size=200"
+EXCHANGES = ("NSE", "BSE")
+ENDPOINT = ("https://bharatstockapi.com/v1/screener?exchange={exchange}&page={page}&page_size=200"
             "&sort_by=market_cap&sort_order=desc")
 GROWTH = ("revenue_growth_yoy", "profit_growth_yoy")
 RETURNS = ("return_1y", "return_6m", "return_1m", "return_1w", "return_1d")
@@ -44,18 +47,32 @@ def request_json(url):
 
 
 def fetch():
-    rows = request_json(ENDPOINT)["data"]
-    seen = {r["symbol"] for r in rows}
-    try:
-        extra = request_json(ENDPOINT + "&filter=price.lt.50")["data"]
-        if not extra or any(numeric(r.get("price")) and r["price"] >= 50 for r in extra):
-            raise ValueError("Unsupported price filter")
-        rows = rows + [r for r in extra if r["symbol"] not in seen and numeric(r.get("price"))
-                       and 0 < r["price"] < 50 and r.get("price_stale") is False]
-        return rows, True
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        logging.warning("Limited penny coverage (%s)", type(exc).__name__)
-        return rows, False
+    rows = []
+    for exchange in EXCHANGES:
+        page = pages = 1
+        symbols = set()
+        while page <= pages:
+            if rows:
+                time.sleep(1.2)
+            payload = request_json(ENDPOINT.format(exchange=exchange, page=page))
+            meta, batch = payload["pagination"], payload["data"]
+            if page == 1:
+                total, pages, size = meta["total_items"], meta["total_pages"], meta["page_size"]
+                if total < 1 or not 1 <= size <= 200 or pages != math.ceil(total / size):
+                    raise ValueError("Invalid pagination")
+            if (meta["page"] != page or meta["total_items"] != total or meta["total_pages"] != pages
+                    or meta["page_size"] != size or len(batch) != min(size, total - len(symbols))):
+                raise ValueError("Incomplete exchange page")
+            for row in batch:
+                if row["exchange"] != exchange or not row["symbol"] or row["symbol"] in symbols:
+                    raise ValueError("Duplicate or misplaced listing")
+                symbols.add(row["symbol"])
+            rows.extend(batch)
+            page += 1
+        if len(symbols) != total:
+            raise ValueError("Incomplete exchange")
+        logging.info("Downloaded %s listings from %s", total, exchange)
+    return rows
 
 
 def numeric(value):
@@ -63,8 +80,8 @@ def numeric(value):
 
 
 def percentile(values, value):
-    lower = sum(v < value for v in values)
-    tied = values.count(value)
+    lower = bisect_left(values, value)
+    tied = bisect_right(values, value) - lower
     return (lower + (tied - 1) / 2) / (len(values) - 1)
 
 
@@ -80,9 +97,9 @@ def recovery_screen(rows, session):
         year, half, month, week, day = (row[k] for k in RETURNS)
         if year < 0 and half < 0 and month > 0 and week > 0 and day > 0:
             matches.append(row)
-    matches.sort(key=lambda r: (-r["return_1m"], -r["return_1d"], r["symbol"]))
+    matches.sort(key=lambda r: (-r["return_1m"], -r["return_1d"], r["exchange"], r["symbol"]))
     return dict(date=session.isoformat(), compared=compared, rows=[
-        dict(symbol=r["symbol"], name=str(r.get("company_name") or r["symbol"])[:120],
+        dict(exchange=r["exchange"], symbol=r["symbol"], name=str(r.get("company_name") or r["symbol"])[:120],
              sector=str(r.get("sector") or "Sector unavailable")[:80],
              industry=str(r.get("industry") or "").strip()[:80],
              category=sum(r["price"] >= limit for limit in LIMITS))
@@ -94,7 +111,7 @@ def add_daily_returns(rows, session, prior_date, closes):
     if prior_date != expected:
         return
     for row in rows:
-        previous = closes.get(row["symbol"])
+        previous = closes.get((row["exchange"], row["symbol"]))
         if (row.get("last_trade_date") == session.isoformat() and not numeric(row.get("return_1d"))
                 and numeric(previous) and previous > 0 and numeric(row.get("price"))):
             row["return_1d"] = 100 * (row["price"] / previous - 1)
@@ -104,7 +121,7 @@ def derive(rows, now):
     cutoff = now.date() - timedelta(days=int(now.hour < 17))
     sessions = {}
     for row in rows:
-        if row.get("exchange") != "NSE" or row.get("price_stale") is not False:
+        if row.get("exchange") not in EXCHANGES or row.get("price_stale") is not False:
             continue
         try:
             day = date.fromisoformat(row.get("last_trade_date"))
@@ -113,19 +130,19 @@ def derive(rows, now):
         if day > cutoff or (now.date() - day).days > 7:
             continue
         symbol = row.get("symbol")
-        if isinstance(symbol, str) and re.fullmatch(r"[A-Z0-9&._-]{1,35}", symbol):
-            sessions.setdefault(day, {})[symbol] = row
+        if isinstance(symbol, str) and re.fullmatch(r"[A-Za-z0-9&._+ -]{1,64}", symbol):
+            sessions.setdefault(day, {})[(row["exchange"], symbol)] = row
     if not sessions:
         raise ValueError("No recent session")
     session = max(sessions)
-    if len(sessions[session]) < max(10, len(rows) * 0.75):
+    if len(sessions[session]) < max(10, sum(map(len, sessions.values())) * 0.75):
         raise ValueError("Incomplete ranking universe")
     cohort = [r for r in sessions[session].values()
               if numeric(r.get("price")) and r["price"] > 0
               and all(numeric(r.get(k)) for k in GROWTH)]
     if len(cohort) < 2:
         raise ValueError("Missing financial comparisons")
-    comparisons = [[r[k] for r in cohort] for k in GROWTH]
+    comparisons = [sorted(r[k] for r in cohort) for k in GROWTH]
     ranked = []
     for row in cohort:
         if any(row[k] <= 0 for k in GROWTH):
@@ -133,6 +150,7 @@ def derive(rows, now):
         revenue, profit = [percentile(values, row[k]) for values, k in zip(comparisons, GROWTH)]
         # Explicit allowlist. Never serialize the provider response or a slice of its keys.
         ranked.append({
+            "exchange": row["exchange"],
             "symbol": row["symbol"],
             "name": str(row.get("company_name") or row["symbol"])[:120],
             "sector": str(row.get("sector") or "Sector unavailable")[:80],
@@ -142,7 +160,7 @@ def derive(rows, now):
             "revenue": round(100 * revenue),
             "profit": round(100 * profit),
         })
-    ranked.sort(key=lambda r: (-r["score"], r["symbol"]))
+    ranked.sort(key=lambda r: (-r["score"], r["symbol"], r["exchange"]))
     return {"date": session.isoformat(), "rows": ranked, "categories": BANDS, "compared": len(cohort),
             "recovery": recovery_screen(sessions[session].values(), session)}
 
@@ -171,11 +189,12 @@ def examples():
 
 
 FIELDS = ("last_trade_date", "exchange", "symbol", "company_name", "sector", "industry",
-          "price", "price_stale", *GROWTH, *RETURNS, "limited")
+          "price", "price_stale", *GROWTH, *RETURNS, "nse_count", "bse_count")
 ROOT = PUBLIC.parent.parent
 FALLBACK = PUBLIC.parent / "rankings.csv"
 lock = threading.Lock()
 worker = None
+update_status = ""
 
 
 def storage():
@@ -204,7 +223,9 @@ def read_csv(path, now):
     if day > now.date() - timedelta(days=now.hour < 17):
         raise ValueError("Future screen")
     screen = derive(rows, now.replace(year=day.year, month=day.month, day=day.day, hour=19))
-    screen["limited"] = rows[0].get("limited") == "True"
+    if rows[0].get("bse_count"):
+        screen["totals"] = {ex: int(rows[0][ex.lower()+"_count"]) for ex in EXCHANGES}
+        screen["recovery"]["totals"] = screen["totals"]
     screen["previous"] = day < target_date(now)
     return screen
 
@@ -258,28 +279,33 @@ def refresh_csv(folder, now):
     path = folder / "screen.csv"
     target = target_date(now)
     previous = saved_screen(path, now)
-    if previous and previous["date"] >= target.isoformat():
+    if previous and previous.get("totals") and previous["date"] >= target.isoformat():
         return
     folder.mkdir(parents=True, exist_ok=True)
     # Exclusive creation coordinates requests, process restarts and workers.
     # Permit one recovery attempt after the provider's UTC quota reset.
     recovery = now.date() > target and (now.hour, now.minute) >= (5, 35)
-    marker = folder / (target.isoformat() + (".retry" if recovery else ".attempt"))
+    marker = folder / (target.isoformat() + (".dualretry" if recovery else ".dual"))
     try:
         marker.touch(exist_ok=False)
     except FileExistsError:
         return
-    rows, expanded = fetch()
+    rows = fetch()
+    totals = Counter(r["exchange"] for r in rows)
     result = derive(rows, now)
-    if previous and (not expanded or result["date"] <= previous["date"]):
+    if previous and (result["date"] < previous["date"] or
+                     (previous.get("totals") and result["date"] == previous["date"])):
         return
-    session = [dict(r, limited=not expanded) for r in rows
+    session = [dict(r, nse_count=totals["NSE"], bse_count=totals["BSE"]) for r in rows
                if r.get("last_trade_date") == result["date"] and r.get("price_stale") is False
-               and r.get("exchange") == "NSE"]
+               and r.get("exchange") in EXCHANGES]
+    available = Counter(r["exchange"] for r in session if numeric(r.get("price")) and r["price"] > 0)
+    if any(available[ex] < max(1, totals[ex] * 0.25) for ex in EXCHANGES):
+        raise ValueError("Missing exchange session")
     if previous:
         with path.open(encoding="utf-8-sig", newline="") as stream:
-            closes = {r["symbol"]: float(r["price"]) for r in csv.DictReader(stream)
-                      if r["last_trade_date"] == previous["date"] and r["exchange"] == "NSE"
+            closes = {(r["exchange"],r["symbol"]): float(r["price"]) for r in csv.DictReader(stream)
+                      if r["last_trade_date"] == previous["date"] and r["exchange"] in EXCHANGES
                       and r["price_stale"].lower() == "false" and r["price"]}
         add_daily_returns(session, date.fromisoformat(result["date"]),
                           date.fromisoformat(previous["date"]), closes)
@@ -296,14 +322,21 @@ def refresh_csv(folder, now):
     finally:
         temp.unlink(missing_ok=True)
     for old in folder.glob("????-??-??.*"):
-        if old.suffix in (".attempt", ".retry") and old.stem < target.isoformat():
+        if old.suffix in (".attempt", ".retry", ".dual", ".dualretry") and old.stem < target.isoformat():
             old.unlink(missing_ok=True)
 
 
 def refresh_safely(folder):
+    global update_status
     try:
         refresh_csv(folder, datetime.now(IST))
     except Exception as exc:
+        if isinstance(exc, HTTPError) and exc.code == 429:
+            update_status = "BharatStock rate limit reached."
+        elif isinstance(exc, HTTPError) and exc.code in (401, 402, 403):
+            update_status = "BharatStock access needs attention."
+        else:
+            update_status = "The full exchange download could not be verified."
         logging.warning("Keeping saved rankings (%s)", exc.code if isinstance(exc, HTTPError)
                         else type(exc).__name__)
 
@@ -343,6 +376,8 @@ def snapshot():
                 saved = dict(saved, recovery=recovery)
         except (OSError, ValueError, IndexError, KeyError, csv.Error):
             logging.warning("Saved recovery screen unavailable")
+    if saved and update_status and (saved["previous"] or not saved.get("totals")):
+        return dict(saved, update_status=update_status)
     return saved
 
 

@@ -1,11 +1,181 @@
-date,compared,symbol,name,sector,industry,category
-2026-12-14,348,MBLINFRA,MBL Infrastructure Limited,Construction,,1
-2026-12-14,348,POLICYBZR,PB Fintech Limited,Financial Services,,6
-2026-12-14,348,RENUKA,Shree Renuka Sugars Limited,Fast Moving Consumer Goods,,1
-2026-12-14,348,TCC,TCC Concept Limited,Realty,,2
-2026-12-14,348,SCHAEFFLER,Schaeffler India Limited,Automobile and Auto Components,,7
-2026-12-14,348,AZADIND,Azad India Mobility Limited,Metals & Mining,,1
-2026-12-14,348,ASIANPAINT,Asian Paints Limited,Consumer Durables,,7
-2026-12-14,348,BIGBLOC,Bigbloc Construction Limited,Construction,,2
-2026-12-14,348,PATELENG,Patel Engineering Limited,Construction,,2
-2026-12-14,348,ALKEM,Alkem Laboratories Limited,Healthcare,,7
+date,compared,NSE,BSE,exchange,symbol,name,sector,industry,category
+2026-12-15,5931,3107,4294,BSE,MIZVEN,MIZZEN VENTURES LIMITED,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,RAJKSYN,Rajkamal Synthetics Ltd.,Sector unavailable,,2
+2026-12-15,5931,3107,4294,NSE,YATRA,Yatra Online Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,YATRA,YATRA ONLINE LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,ABCAP,AHB CAPITAL LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,EUROTEXIND,Eurotex Industries and Exports Limited,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,UGROCAP,UGRO CAPITAL LIMITED,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,PACE,PACE E-COMMERCE VENTURES LIMITED,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,KANDARP,Kandarp Digi Smart BPO Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,JACKSON,Jackson Investments Limited,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,CMBL,Corporate Merchant Bankers Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,LAXMICOT,Laxmi Cotspin Limited,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,VIKRAMSOLR,Vikram Solar Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,VIKRAMSOLR,Vikram Solar Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,HIMATSEIDE,Himatsingka Seide Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,HIMATSEIDE,Himatsingka Seide Ltd.,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,SWIGGY,Swiggy Limited,Consumer Services,,4
+2026-12-15,5931,3107,4294,BSE,TIGERLOGS,Tiger Logistics (India) Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,ZODIACVEN,Zodiac Ventures Limited,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,TIRUPATIIN,TIRUPATI INNOVAR LIMITED,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,SWIGGY,SWIGGY LIMITED,Consumer Services,,4
+2026-12-15,5931,3107,4294,BSE,SHRIKRISH,Shri Krishna Devcon Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,EBIX,EBIX LIMITED,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,METAINFO,META INFOTECH LIMITED,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,KELLTONTEC,Kellton Tech Solutions Limited,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,KELLTONTEC,Kellton Tech Solutions Ltd.,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,ORTEL,Ortel Communications Limited,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,PATSPINLTD,Patspin India Ltd.,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,BANSWRAS,Banswara Syntex Ltd.,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,NISUS,NISUS FINANCE SERVICES CO LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,CONTAINER,Containerway International Limited,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,UPSURGE,Upsurge Investment And Finance Ltd.,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,TCFCFINQ,TCFC Finance Ltd,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,CARGOTRANS,Cargotrans Maritime Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,RENUKA,Shree Renuka Sugars Ltd.,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,RENUKA,Shree Renuka Sugars Limited,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,BANSWRAS,Banswara Syntex Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,AUROLAB,Auro Laboratories Ltd.,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,MAINFRA,Maruti Infrastructure Ltd.,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,JKLAKSHMI,JK Lakshmi Cement Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,NSE,EFCIL,EFC (I) Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,JKLAKSHMI,JK Lakshmi Cement Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,EFCIL,EFC (I) LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,BERYLSE,Beryl Securities Ltd,Sector unavailable,,2
+2026-12-15,5931,3107,4294,NSE,DIAMINESQ,Diamines & Chemicals Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,HBLEAS,HB Leasing & Finance Co. Ltd.,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,GRANDOAK,GRAND OAK CANYONS DISTILLERY LIMITED,Sector unavailable,,2
+2026-12-15,5931,3107,4294,NSE,EUREKAFORB,Eureka Forbes Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,EUREKAFORB,Eureka Forbes Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,INDIAHOME,India Home Loan Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,RAYMONDLSL,Raymond Lifestyle Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,EPUJA,EPUJA SPIRITECH LIMITED,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,CRESCENTIS,Crescentis Capital Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,RAYMONDLSL,Raymond Lifestyle Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,NSE,UBL,United Breweries Limited,Fast Moving Consumer Goods,,6
+2026-12-15,5931,3107,4294,BSE,UBL,United Breweries Ltd.,Fast Moving Consumer Goods,,6
+2026-12-15,5931,3107,4294,BSE,RFSL,Richfield Financial Services Ltd.,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,ONIXSOLAR,ONIX SOLAR ENERGY LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,BRADYM,Brady & Morris Engineering Co. Ltd.,Sector unavailable,,5
+2026-12-15,5931,3107,4294,NSE,EPIGRAL,Epigral Limited,Sector unavailable,,6
+2026-12-15,5931,3107,4294,BSE,SPICELOUNG,SPICE LOUNGE FOOD WORKS LIMITED,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,CONTILI,Contil India Limited,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,MARUTI,Maruti Suzuki India  Ltd.,Automobile and Auto Components,,7
+2026-12-15,5931,3107,4294,BSE,MRCAGRO,MRC AGROTECH LIMITED,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,EPIGRAL,Epigral Limited,Sector unavailable,,6
+2026-12-15,5931,3107,4294,BSE,WARDWIZFBL,Wardwizard Foods and Beverages Limited,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,INDOCITY,Indo-City Infotech Ltd.,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,RNPL,Renol Polychem Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,CAMLINFINE,Camlin Fine Sciences Ltd,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,REGENCERAM,Regency Ceramics Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,GALLARD,Gallard Steel Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,SYMBIOX,Symbiox Investment & Trading Co. Ltd.,Sector unavailable,,0
+2026-12-15,5931,3107,4294,NSE,CAMLINFINE,Camlin Fine Sciences Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,PRECAM,Precision Camshafts Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,SIYSIL,Siyaram Silk Mills Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,DHANROTO,Dhanalaxmi Roto Spinners Ltd.,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,CHEMTECH,CHEMTECH INDUSTRIAL VALVES LIMITED,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,MASTEK,Mastek Limited,Sector unavailable,,6
+2026-12-15,5931,3107,4294,BSE,IXIGO,Le Travenues Technology Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,PRECAM,Precision Camshafts Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,MASTEK,Mastek Limited,Sector unavailable,,6
+2026-12-15,5931,3107,4294,NSE,IXIGO,Le Travenues Technology Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,SIYSIL,Siyaram Silk Mills Ltd.,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,ORIENTTR,Orient Tradelink Ltd.,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,ISLCONSUL,ISL Consulting Ltd,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,CELEBRITY,Celebrity Fashions Ltd.,Sector unavailable,,0
+2026-12-15,5931,3107,4294,NSE,BORANA,Borana Weaves Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,TAHMARENT,TAHMAR ENTERPRISES LIMITED,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,PHRMASI,Phaarmasia Limited.,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,HEXATRADEX,Hexa Tradex Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,MODULEX,MODULEX CONSTRUCTION TECHNOLOGIES LIMITED,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,YESBANK,Yes Bank Limited,Financial Services,,1
+2026-12-15,5931,3107,4294,NSE,CELEBRITY,Celebrity Fashions Limited,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,BASF,BASF India Ltd,Sector unavailable,,7
+2026-12-15,5931,3107,4294,BSE,LEHAR,LEHAR FOOTWEARS LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,GODREJCP,Godrej Consumer Products Limited,Fast Moving Consumer Goods,,5
+2026-12-15,5931,3107,4294,NSE,BASF,BASF India Limited,Sector unavailable,,7
+2026-12-15,5931,3107,4294,NSE,ORKLAINDIA,Orkla India Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,AMBICAAGAR,Ambica Agarbathies & Aroma Ind. Ltd.,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,GODREJCP,Godrej Consumer Products Ltd.,Fast Moving Consumer Goods,,5
+2026-12-15,5931,3107,4294,NSE,HINDPETRO,Hindustan Petroleum Corporation Limited,Oil Gas & Consumable Fuels,,4
+2026-12-15,5931,3107,4294,BSE,HINDPETRO,Hindustan Petroleum Corporation Ltd,Oil Gas & Consumable Fuels,,4
+2026-12-15,5931,3107,4294,NSE,SAWALIYA,Sawaliya Food Products Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,ORKLAINDIA,Orkla India Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,YESBANK,Yes Bank Ltd.,Financial Services,,1
+2026-12-15,5931,3107,4294,BSE,KINGSINFR,Kings Infra Ventures Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,SHKARTP,Shree Karthik Papers Ltd.,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,GANVERSE,GANESHA ECOVERSE LIMITED,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,JKIL,J.Kumar Infraprojects Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,REGIS,REGIS INDUSTRIES LIMITED,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,JKIL,J. Kumar Infraprojects Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,LEENEE,Lee & Nee Softwares (Exports) Ltd.,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,PANCHSHEEL,Panchsheel Organic Ltd.,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,KEYFINSERV,Keynote Financial Services Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,KEYFINSERV,KEYNOTE FINANCIAL SERVICES LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,AESTHETIK,Aesthetik Engineers Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,RAJTUBE,Rajasthan Tube Mfg. Co,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,DONEAR,Donear Industries Ltd,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,DONEAR,Donear Industries Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,PATELENG,Patel Engineering Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,PATELENG,Patel Engineering Ltd,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,JAINREC,Jain Resource Recycling Limited,Metals & Mining,,4
+2026-12-15,5931,3107,4294,NSE,JAINREC,Jain Resource Recycling Limited,Metals & Mining,,4
+2026-12-15,5931,3107,4294,NSE,ETML,Emerald Tyre Manufacturers Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,ROSSARI,Rossari Biotech Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,KRISHIVAL,Krishival Foods Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,ZEAL,Zeal Aqua Limited,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,APLAB,Aplab Ltd.,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,VRFILMS,V R FILMS & STUDIOS LIMITED,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,COASTCORP,Coastal Corporation Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,ROSSARI,ROSSARI BIOTECH LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,SANOFICONR,Sanofi Consumer Healthcare India Limited,Sector unavailable,,7
+2026-12-15,5931,3107,4294,BSE,ORGANICREC,ORGANIC RECYCLING SYSTEMS LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,KRISHIVAL,KRISHIVAL FOODS LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,NLFL,Nalin Lease Finance Ltd.,Sector unavailable,,2
+2026-12-15,5931,3107,4294,NSE,COASTCORP,Coastal Corporation Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,NSE,GTLINFRA,GTL Infrastructure Limited,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,SPITZE,Maruti Interior Products Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,NSE,SANOFICONR,Sanofi Consumer Healthcare India Limited,Sector unavailable,,7
+2026-12-15,5931,3107,4294,BSE,MORGAN,Morgan Ventures Ltd.,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,VENLONENT,Venlon Enterprises Ltd.,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,RAGHUNAT,Raghunath International Ltd.,Sector unavailable,,1
+2026-12-15,5931,3107,4294,BSE,LAXMIDENTL,Laxmi Dental Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,ACME,Acme Resources Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,SOLIMAC,Solitaire Machine Tools Ltd,Sector unavailable,,3
+2026-12-15,5931,3107,4294,NSE,BIRLACORPN,Birla Corporation Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,BIRLACORPN,Birla Corporation Ltd.,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,UFO,UFO Moviez India Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,NAVNETEDUL,Navneet Education Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,LAXMIDENTL,Laxmi Dental Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,TREJHARA,TREJHARA SOLUTIONS LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,NAVNETEDUL,Navneet Education Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,DICIND,DIC India Ltd,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,GROARC,GROARC INDUSTRIES INDIA LIMITED,Sector unavailable,,0
+2026-12-15,5931,3107,4294,NSE,PNCINFRA,PNC Infratech Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,UFO,UFO Moviez India Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,BEEKAY,Beekay Steel Industries Ltd.,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,PNCINFRA,PNC Infratech Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,GTLINFRA,GTL Infrastructure Limited,Sector unavailable,,0
+2026-12-15,5931,3107,4294,NSE,AGROPHOS,Agro Phos India Limited,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,WEWIN,WE WIN LIMITED,Sector unavailable,,2
+2026-12-15,5931,3107,4294,NSE,CHAMUNDA,Chamunda Electrical Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,NSE,STARTECK,Starteck Finance Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,NSE,EMKAYTOOLS,Emkay Taps and Cutting Tools Limited,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,VSTL,VIBHOR STEEL TUBES LIMITED,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,YOGISUNG,Yogi Sung-won (India) Ltd.,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,WATERBASE,Waterbase Limited,Sector unavailable,,2
+2026-12-15,5931,3107,4294,BSE,UMIYA,Umiya Tubes Limited,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,BANARISUG,Bannari Amman Sugars Limited,Sector unavailable,,7
+2026-12-15,5931,3107,4294,BSE,ETIL,Econo Trade (India) Limited,Sector unavailable,,0
+2026-12-15,5931,3107,4294,BSE,JENBURPH,Jenburkt Pharmaceuticals Ltd.,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,GMBREW,G.M. Breweries Ltd.,Sector unavailable,,5
+2026-12-15,5931,3107,4294,NSE,POKARNA,Pokarna Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,GUJJUBHAI,GUJJUBHAI INDUSTRIES LIMITED,Sector unavailable,,3
+2026-12-15,5931,3107,4294,BSE,CROMPTON,Crompton Greaves Consumer Electricals Limited,Consumer Durables,,4
+2026-12-15,5931,3107,4294,NSE,GMBREW,GM Breweries Limited,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,PANABYTE,PANABYTE TECHNOLOGIES LIMITED,Sector unavailable,,1
+2026-12-15,5931,3107,4294,NSE,GODIGIT,Go Digit General Insurance Limited,Sector unavailable,,4
+2026-12-15,5931,3107,4294,BSE,POKARNA,Pokarna Ltd.,Sector unavailable,,5
+2026-12-15,5931,3107,4294,BSE,PRIMEFRESH,PRIME FRESH LIMITED,Sector unavailable,,4

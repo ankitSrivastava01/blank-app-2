@@ -1,6 +1,7 @@
 """InvestoAI's public boundary. The only dynamic response contains derived screens."""
 
 import csv
+import gzip
 import json
 import tempfile
 import logging
@@ -17,6 +18,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from wsgiref.simple_server import make_server
+
+import bhavcopy
 
 
 PUBLIC = Path(__file__).parent / "public"
@@ -206,6 +209,7 @@ FALLBACK = PUBLIC.parent / "rankings.csv"
 lock = threading.Lock()
 worker = None
 update_status = ""
+recovery_status = ""
 
 
 def storage():
@@ -255,7 +259,8 @@ def bundled_recovery():
     with FALLBACK.with_name("recovery.csv").open(encoding="utf-8", newline="") as stream:
         entries = list(csv.DictReader(stream))
     return dict(date=entries[0]["date"], compared=int(entries[0]["compared"]),
-                rows=[dict(symbol=r["symbol"], name=r["name"], sector=r["sector"],
+                source="Saved Bhavcopy", totals={ex:int(entries[0][ex]) for ex in EXCHANGES},
+                rows=[dict(exchange=r["exchange"],symbol=r["symbol"], name=r["name"], sector=r["sector"],
                            industry=r["industry"], category=int(r["category"])) for r in entries])
 
 
@@ -353,8 +358,23 @@ def refresh_safely(folder):
 
 
 def daily_updates(folder):
+    global recovery_status
+    next_attempt = 0
+    last_target = None
     while True:
-        refresh_safely(folder)
+        target = target_date(datetime.now(IST))
+        if target != last_target or time.monotonic() >= next_attempt:
+            try:
+                bhavcopy.refresh(folder, target, directory()["rows"], recovery_screen)
+                recovery_status = ""
+            except Exception as exc:
+                recovery_status = "Waiting for verified NSE and BSE reports."
+                logging.warning("Recovery refresh failed for %s (%s)", target,
+                                exc.code if isinstance(exc, HTTPError) else type(exc).__name__)
+            next_attempt = time.monotonic() + 3600
+            last_target = target
+        if os.getenv("BHARATSTOCK_API_KEY", "").strip():
+            refresh_safely(folder)
         time.sleep(300)
 
 
@@ -363,14 +383,14 @@ def snapshot():
     render = os.getenv("RENDER") == "true"
     folder = storage()
     path = folder / "screen.csv"
-    default = "bharatstock" if render else ("csv" if path.exists() else "demo")
+    default = "bharatstock" if render or path.exists() else "demo"
     source = os.getenv("PRICE_SOURCE", default).strip().lower()
     if source == "demo" and not render:
         return dict(derive(examples(), datetime(2026, 1, 2, 18, tzinfo=IST)), demo=True, date=None,
                     directory=directory())
     if source not in ("bharatstock", "csv"):
         return None
-    if source == "bharatstock" and os.getenv("BHARATSTOCK_API_KEY", "").strip():
+    if source == "bharatstock":
         with lock:
             if worker is None or not worker.is_alive():
                 worker = threading.Thread(target=daily_updates, args=(folder,), daemon=True)
@@ -381,15 +401,25 @@ def snapshot():
         fallback = bundled_screen(now)
         if fallback and (not saved or fallback["date"] > saved["date"]):
             saved = fallback
-    if saved and not saved.get("recovery", {}).get("compared"):
+    if saved:
         try:
             recovery = bundled_recovery()
-            if recovery["date"] <= saved["date"]:
+            existing = saved.get("recovery") or {}
+            if recovery["date"] <= target_date(now).isoformat() and (
+                    not existing.get("compared") or recovery["date"] > existing["date"]):
                 saved = dict(saved, recovery=recovery)
         except (OSError, ValueError, IndexError, KeyError, csv.Error):
             logging.warning("Saved recovery screen unavailable")
     if saved:
         saved = dict(saved, directory=directory())
+        daily = bhavcopy.read(folder)
+        current = saved.get("recovery") or {}
+        if daily and current.get("date","") <= daily["date"] <= target_date(now).isoformat():
+            saved["recovery"] = daily
+        if saved.get("recovery"):
+            saved["recovery"] = dict(saved["recovery"],
+                                     previous=saved["recovery"]["date"] < target_date(now).isoformat(),
+                                     update_status=recovery_status)
     if saved and update_status and (saved["previous"] or not saved.get("totals")):
         return dict(saved, update_status=update_status)
     return saved
@@ -413,10 +443,18 @@ def app(environ, start_response):
         payload = json.dumps(result or {"error": "Rankings are pending."}, allow_nan=False).encode()
     else:
         status, payload = "404 Not Found", b"Not found"
-    start_response(status, [("Content-Type", mime + "; charset=utf-8"), ("Content-Length", str(len(payload))),
+    headers = []
+    if mime == "application/json":
+        headers.append(("Vary", "Accept-Encoding"))
+        if "gzip" in [item.strip() for item in environ.get("HTTP_ACCEPT_ENCODING", "").lower().split(",")]:
+            payload = gzip.compress(payload, compresslevel=3)
+            headers.append(("Content-Encoding", "gzip"))
+    start_response(status, headers + [("Content-Type", mime + "; charset=utf-8"), ("Content-Length", str(len(payload))),
                             ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
                             ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer")])
-    return [b"" if environ["REQUEST_METHOD"] == "HEAD" else payload]
+    if environ["REQUEST_METHOD"] == "HEAD":
+        return [b""]
+    return [payload[i:i+16384] for i in range(0,len(payload),16384)]
 
 
 if __name__ == "__main__":

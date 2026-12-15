@@ -7,10 +7,14 @@ from datetime import datetime
 from unittest.mock import Mock, patch
 
 import server
+import bhavcopy
 
 
 class PublicScreenTests(unittest.TestCase):
     def setUp(self):
+        worker = patch.object(server,"worker",Mock(is_alive=Mock(return_value=True)))
+        worker.start()
+        self.addCleanup(worker.stop)
         self.now = datetime(2026, 1, 2, 18, tzinfo=server.IST)
         self.rows = server.examples()
         for row in self.rows[12:]:
@@ -60,6 +64,45 @@ class PublicScreenTests(unittest.TestCase):
         self.assertNotIn("return_1d",rows[0])
         server.add_daily_returns(rows,date(2026,12,14),date(2026,12,11),{("NSE","AAA"):100,("BSE","AAA"):110})
         self.assertAlmostEqual(rows[0]["return_1d"],1)
+
+    def test_recovery_refresh_is_independent_of_growth(self):
+        day = datetime(2026,12,15).date()
+        records = server.bundled_recovery()
+        records["source"] = "Bhavcopy"
+        with patch.object(bhavcopy,"calculate",return_value=records) as calculate:
+            bhavcopy.refresh(self.folder,day,[],None)
+            bhavcopy.refresh(self.folder,day,[],None)
+            calculate.assert_called_once()
+        with patch.object(bhavcopy,"calculate",side_effect=ValueError("incomplete")):
+            with self.assertRaises(ValueError):
+                bhavcopy.refresh(self.folder,day.replace(day=16),[],None)
+        self.assertEqual(bhavcopy.read(self.folder),records)
+        with patch.object(server,"storage",return_value=self.folder), patch.dict(os.environ,{"PRICE_SOURCE":"csv"}):
+            result = server.snapshot()
+            self.assertEqual(result["recovery"]["source"],"Bhavcopy")
+            self.assertEqual(result["recovery"]["compared"],5931)
+            self.assertEqual(len(result["recovery"]["rows"]),180)
+            self.assertEqual(result["date"],"2026-12-14")
+
+    def test_report_validation(self):
+        header = "TradDt,Src,ISIN,TtlTradgVol,ClsPric,TckrSymb\n"
+        body = "".join(f"2026-01-02,BSE,INE{i:04d}01000,10,50,S{i}\n" for i in range(1000))
+        raw = (header+body).encode()
+        self.assertEqual(len(bhavcopy.parse(raw,"BSE",self.now.date())),1000)
+        with self.assertRaises(ValueError):
+            bhavcopy.parse(raw,"NSE",self.now.date())
+        with self.assertRaises(ValueError):
+            bhavcopy.parse(raw,"BSE",self.now.replace(day=3).date())
+        with self.assertRaises(ValueError):
+            bhavcopy.parse(header.encode(),"BSE",self.now.date())
+
+    def test_anchor_dates(self):
+        day = datetime(2026,12,15).date()
+        self.assertEqual(bhavcopy.month_before(day,6).isoformat(),"2026-06-15")
+        with patch.object(bhavcopy,"report",return_value={}) as report:
+            anchor,_ = bhavcopy.session_pair(self.folder,bhavcopy.month_before(day,1))
+            self.assertEqual(anchor.isoformat(),"2026-11-13")
+            self.assertEqual(report.call_count,2)
 
     def test_weighting_and_ties(self):
         for i, row in enumerate(self.rows):

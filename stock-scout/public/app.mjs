@@ -110,10 +110,10 @@ function chooseScreen(){
   $('exchange').disabled=!result?.totals
   $('exchange').options[0].textContent=result?.totals?'Both exchanges':'NSE only'
   if(!result?.totals)$('exchange').value=''
-  $('source').textContent=data.demo?'Demo · Fictional companies':result?.compared?'Saved CSV · '+result.date:'Recovery data pending'
+  $('source').textContent=data.demo?'Demo · Fictional companies':result?.compared?(result.source||'Saved CSV')+' · '+result.date:'Recovery data pending'
   $('notice').textContent=[
-    data.update_status,
-    recovery&&!result?.compared?'Waiting for all five return periods.':(data.previous||result?.date<data.date)?'Showing the last saved session. A newer CSV is pending.':'',
+    result?.update_status,
+    recovery&&!result?.compared?'Waiting for all five return periods.':result?.previous?'Showing the last saved session. A newer CSV is pending.':'',
     !data.demo&&result?.compared&&!result.totals?'This saved sample covers NSE only. Full NSE and BSE results are pending.':''
   ].filter(Boolean).join(' ')
   populateIndustries()

@@ -12,7 +12,7 @@
 <body>
   <header><div class="wrap bar">
     <div class="brand"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#cafa76"/><path fill="#163c31" d="M7 22l5-5v11H7zm8-6 5-5v17h-5zm8-6 5-5v23h-5z"/></svg>InvestoAI</div>
-    <nav><button id="explore" aria-pressed="true">Top Stocks</button><button id="growth" aria-pressed="false">Growth Stocks</button><button id="all" aria-pressed="false">All Stocks</button><button id="saved" aria-pressed="false">Watchlist <span id="count">0</span></button></nav>
+    <nav><button id="explore" aria-pressed="true">Top Stocks</button><button id="news" aria-pressed="false">News Leaders</button><button id="growth" aria-pressed="false">Growth Stocks</button><button id="all" aria-pressed="false">All Stocks</button><button id="saved" aria-pressed="false">Watchlist <span id="count">0</span></button></nav>
     <button class="primary" id="method">Ranking formula</button>
   </div></header>
   <main class="wrap">
@@ -38,6 +38,8 @@
     <footer>A low share price does not mean a company is undervalued. For research only.</footer>
   </main>
   <dialog id="help"><button class="close" aria-label="Close">×</button><h2>Ranking formula</h2>
+    <p><strong>News Leaders</strong> uses TinyLens Financial Sentiment Small to classify English headlines from the last 72 hours. Each headline contributes its positive probability minus its negative probability. Weight halves every 24 hours. The score is 100 times the weighted sum divided by one plus the sum of weights. This reduces the influence of isolated stories.</p>
+    <p>Identical normalized headlines count once. Different coverage of one event may still appear. Company matching and AI labels can be wrong. The score measures headline tone and does not forecast returns.</p>
     <p><strong>Top Stocks · Recovery</strong> requires negative returns over both 1 year and 6 months, with positive returns over 1 month, 1 week and 1 trading day. Missing or zero returns cannot qualify. Rankings use the highest monthly return first, then the highest daily return, exchange and ticker. Bhavcopy calculations use unadjusted closes, so corporate actions can affect results. Each listing needs a traded close on all six dates on the same exchange.</p>
     <p>Daily downloads request every NSE and BSE listing available in BharatStock’s screener. A company on both exchanges can appear twice. Each listing is measured against its own exchange history. Older NSE samples are marked separately.</p>
     <p><strong>Growth Stocks</strong> · Only listings with a valid session price and both year-over-year financial growth rates enter the comparison. The penny-stock filter selects prices below ₹50.</p>

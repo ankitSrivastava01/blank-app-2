@@ -22,7 +22,7 @@ class PublicScreenTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        env = patch.dict(os.environ, {"INVESTO_CSV_DIR":folder.name,"BHARATSTOCK_API_KEY":""})
+        env = patch.dict(os.environ, {"INVESTO_CSV_DIR":folder.name,"BHARATSTOCK_API_KEY":"","NEWS_ENABLED":"false"})
         env.start()
         self.addCleanup(env.stop)
 

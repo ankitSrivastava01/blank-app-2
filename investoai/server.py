@@ -20,6 +20,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from wsgiref.simple_server import make_server
 
 import bhavcopy
+import news_ai
 
 
 PUBLIC = Path(__file__).parent / "public"
@@ -208,6 +209,7 @@ ROOT = PUBLIC.parent.parent
 FALLBACK = PUBLIC.parent / "rankings.csv"
 lock = threading.Lock()
 worker = None
+news_worker = None
 update_status = ""
 recovery_status = ""
 
@@ -378,7 +380,7 @@ def daily_updates(folder):
         time.sleep(300)
 
 
-def snapshot():
+def market_snapshot():
     global worker
     render = os.getenv("RENDER") == "true"
     folder = storage()
@@ -423,6 +425,26 @@ def snapshot():
     if saved and update_status and (saved["previous"] or not saved.get("totals")):
         return dict(saved, update_status=update_status)
     return saved
+
+
+def snapshot():
+    global news_worker
+    screen = market_snapshot()
+    if not screen:
+        return None
+    folder = storage()
+    listings = screen["directory"]["rows"]
+    if os.getenv("PRICE_SOURCE","").lower() != "csv" and os.getenv("NEWS_ENABLED","true").lower()=="true":
+        with lock:
+            if news_worker is None or not news_worker.is_alive():
+                news_worker = threading.Thread(target=news_ai.run, args=(folder,listings),daemon=True)
+                news_worker.start()
+    try:
+        screen["news"] = news_ai.rankings(folder,listings,int(time.time()))
+    except (OSError, news_ai.sqlite3.Error):
+        logging.warning("Cannot read the news database")
+        screen["news"] = {"rows":[]}
+    return screen
 
 
 def app(environ, start_response):

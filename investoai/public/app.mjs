@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id)
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 let data=null, recovery=true, screen=null, saved=false, penny=false, limit=3, stars=new Set()
-let browsing=false,page=0
+let browsing=false,news=false,page=0
 const pageSize=50
 function populateIndustries(){
   const select=$('industry'), current=select.value
@@ -29,7 +29,7 @@ function stock(row,rank){
       <span class="logo" style="background:${colors[row.symbol.charCodeAt(0)%6]}">${esc(row.symbol.slice(0,2))}</span>
       <div><strong>${esc(row.name)}</strong><small>${esc(row.exchange||'NSE')} · ${esc(row.symbol)} · ${esc(row.industry||row.sector)}</small></div>
     </div>
-    ${browsing?'':recovery?`<b class="overall">#${row.overall}</b>`:`<span>${row.revenue}</span><span>${row.profit}</span><b class="score">${row.score}</b>`}
+    ${news?`<b class="tone ${row.score<0?'negative':''}">${row.score>0?'+':''}${row.score}</b>`:browsing?'':recovery?`<b class="overall">#${row.overall}</b>`:`<span>${row.revenue}</span><span>${row.profit}</span><b class="score">${row.score}</b>`}
     <button class="mark" aria-label="Watch ${esc(row.exchange||'NSE')} ${esc(row.symbol)}" aria-pressed="${on}" data-star="${esc(listingKey(row))}">
       <svg viewBox="0 0 24 24" width="21" height="21" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7"><path d="M6 4Q6 3 8 3H16Q18 3 18 4V21L12 17L6 21Z"/></svg>
     </button></div>`
@@ -49,12 +49,41 @@ function renderDirectory(q,filter,exchange){
   $('stocks').innerHTML=matches.slice(start,start+pageSize).map((r,i)=>stock(r,start+i+1)).join('')||
     '<p class="empty">No matching listings. <button id="reset">Clear filters</button></p>'
 }
+const newsTime=seconds=>new Date(seconds*1000).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})+' IST'
+function article(a){
+  if(!/^https:\/\//i.test(a.url))return ''
+  return `<div class="story"><small><b class="${a.label==='Positive'?'positive':a.label==='Negative'?'negative':''}">${esc(a.label)}</b> · ${esc(a.source)} · ${newsTime(a.time)}</small>
+    <a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.title)}</a></div>`
+}
+function renderNews(q,filter,exchange){
+  const seen=new Set()
+  const matches=screen.rows.filter(r=>{
+    if((exchange&&r.exchange!==exchange)||(saved&&!stars.has(listingKey(r)))||
+      (filter&&filter!=='sector:'+r.sector)||seen.has(r.symbol)||
+      !(r.symbol+' '+r.name).toLowerCase().includes(q))return false
+    seen.add(r.symbol)
+    return true
+  })
+  const pages=Math.ceil(matches.length/10)
+  page=Math.max(0,Math.min(page,pages-1))
+  $('coverage').textContent=matches.length+' tickers · Last 72 hours'
+  $('pager').hidden=pages<2
+  $('pageInfo').textContent='Page '+(page+1)+' of '+pages
+  $('prev').disabled=page===0
+  $('next').disabled=page+1>=pages
+  $('stocks').innerHTML=matches.slice(page*10,page*10+10).map((r,i)=>
+    `<section class="card">${stock(r,page*10+i+1)}${article(r.articles[0])}
+      ${r.articles.length>1?`<details><summary>View ${r.articles.length-1} more</summary>${r.articles.slice(1).map(article).join('')}</details>`:''}</section>`
+  ).join('')||'<p class="empty">'+(screen.rows.length?'No matching news. <button id="reset">Clear filters</button>':'No scored headlines available yet. This page refreshes automatically.')+'</p>'
+}
 function render(){
   $('explore').setAttribute('aria-pressed',!browsing&&recovery&&!saved)
-  $('growth').setAttribute('aria-pressed',!browsing&&!recovery&&!saved)
+  $('growth').setAttribute('aria-pressed',!news&&!browsing&&!recovery&&!saved)
+  $('news').setAttribute('aria-pressed',news&&!saved)
+  $('stocks').classList.toggle('news',news)
   $('all').setAttribute('aria-pressed',browsing&&!saved)
   $('stocks').classList.toggle('directory',browsing)
-  $('modes').hidden=$('penny').hidden=browsing
+  $('modes').hidden=$('penny').hidden=browsing||news
   $('pager').hidden=true
   $('sectionTitle').textContent=browsing?'Company directory':'Stocks Matching This Screen'
   $('stocks').classList.toggle('recovery',recovery)
@@ -67,10 +96,16 @@ function render(){
     $('description').textContent='Browse NSE and BSE listings alphabetically. Companies listed on both exchanges appear twice.'
   }
   $('count').textContent=stars.size
+  if(news){
+    $('heading').textContent=saved?'Watchlist news':'News Leaders'
+    $('description').textContent='Ranked by AI headline sentiment from −100 to +100. Recent coverage carries more weight.'
+    $('sectionTitle').textContent='Stocks by news sentiment'
+  }
   if(!screen)return
   const q=$('query').value.trim().toLowerCase()
   const filter=$('industry').value
   const exchange=$('exchange').value
+  if(news)return renderNews(q,filter,exchange)
   if(browsing)return renderDirectory(q,filter,exchange)
   let shown=0
   const cards=screen.categories.map((label,i)=>{
@@ -95,12 +130,16 @@ function render(){
 function view(on){saved=on;page=0;$('query').value='';render()}
 function chooseScreen(){
   if(!data)return
-  if(browsing){
-    screen=data.directory
+  if(browsing||news){
+    screen=news?data.news:data.directory
     $('exchange').disabled=false
     $('exchange').options[0].textContent='Both exchanges'
     $('source').textContent='Directory CSV · '+screen.date
     $('notice').textContent=''
+    if(news){
+      $('source').textContent=screen.checked?'Updated '+newsTime(screen.checked):'Checking news…'
+      if(screen.checked&&Date.now()/1000-screen.checked>3600)$('notice').textContent='News refresh delayed. Showing saved headlines from the past 72 hours.'
+    }
     populateIndustries()
     render()
     return
@@ -120,6 +159,7 @@ function chooseScreen(){
   render()
 }
 function switchTab(on){
+  news=on==='news'
   browsing=on==='all'
   recovery=on===true
   page=0
@@ -131,6 +171,7 @@ function switchTab(on){
 }
 $('explore').onclick=()=>switchTab(true)
 $('growth').onclick=()=>switchTab(false)
+$('news').onclick=()=>switchTab('news')
 $('all').onclick=()=>switchTab('all')
 $('prev').onclick=()=>{page--;render()}
 $('next').onclick=()=>{page++;render()}

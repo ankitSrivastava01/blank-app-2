@@ -1,7 +1,7 @@
 
 const $=id=>document.getElementById(id)
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-let data=null, recovery=true, screen=null, saved=false, penny=false, limit=3, stars=new Set()
+let data=null, overview=true, recovery=false, screen=null, saved=false, penny=false, stars=new Set()
 let browsing=false,news=false,page=0
 const pageSize=50
 function populateIndustries(){
@@ -21,15 +21,15 @@ function populateIndustries(){
 const storageKey=()=>screen.demo?'growth-demo':'growth-nse'
 const listingKey=row=>row.exchange==='BSE'?'BSE:'+row.symbol:row.symbol
 const colors=['#cdebdc','#dbe8ff','#f9e2cf','#e9e2fa','#f8edbe','#d5edef']
-function stock(row,rank){
+function stock(row,rank,basis){
   const on=stars.has(listingKey(row))
   return `<div class="row">
     <span class="rank">${rank}</span>
     <div class="company">
       <span class="logo" style="background:${colors[row.symbol.charCodeAt(0)%6]}">${esc(row.symbol.slice(0,2))}</span>
-      <div><strong>${esc(row.name)}</strong><small>${esc(row.exchange||'NSE')} · ${esc(row.symbol)} · ${esc(row.industry||row.sector)}</small></div>
+      <div title="${esc(row.name)} · ${esc(row.industry||row.sector)}"><strong>${esc(row.name)}</strong><small>${esc(row.exchange||'NSE')} · ${esc(row.symbol)} · ${esc(row.industry||row.sector)}</small></div>
     </div>
-    ${news?`<b class="tone ${row.score<0?'negative':''}">${row.score>0?'+':''}${row.score}</b>`:browsing?'':recovery?`<b class="overall">#${row.overall}</b>`:`<span>${row.revenue}</span><span>${row.profit}</span><b class="score">${row.score}</b>`}
+    ${basis==='recovery'?`<small class="band">${esc(data.categories[row.category])}</small>`:basis==='growth'?`<b class="score">${row.score}</b>`:news||basis==='news'?`<b class="tone ${row.score<0?'negative':''}">${row.score>0?'+':''}${row.score}</b>`:browsing?'':recovery?`<b class="overall">#${row.overall}</b>`:`<span>${row.revenue}</span><span>${row.profit}</span><b class="score">${row.score}</b>`}
     <button class="mark" aria-label="Watch ${esc(row.exchange||'NSE')} ${esc(row.symbol)}" aria-pressed="${on}" data-star="${esc(listingKey(row))}">
       <svg viewBox="0 0 24 24" width="21" height="21" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7"><path d="M6 4Q6 3 8 3H16Q18 3 18 4V21L12 17L6 21Z"/></svg>
     </button></div>`
@@ -66,7 +66,7 @@ function renderNews(q,filter,exchange){
   })
   const pages=Math.ceil(matches.length/10)
   page=Math.max(0,Math.min(page,pages-1))
-  $('coverage').textContent=matches.length+' tickers · Last 72 hours'
+  $('coverage').textContent=matches.length+(matches.length===1?' ticker':' tickers')+' · Last 72 hours'
   $('pager').hidden=pages<2
   $('pageInfo').textContent='Page '+(page+1)+' of '+pages
   $('prev').disabled=page===0
@@ -76,14 +76,53 @@ function renderNews(q,filter,exchange){
       ${r.articles.length>1?`<details><summary>View ${r.articles.length-1} more</summary>${r.articles.slice(1).map(article).join('')}</details>`:''}</section>`
   ).join('')||'<p class="empty">'+(screen.rows.length?'No matching news. <button id="reset">Clear filters</button>':'No scored headlines available yet. This page refreshes automatically.')+'</p>'
 }
+function renderOverview(q,filter,exchange){
+  const positions=new Map([...$('stocks').querySelectorAll('.leaders')].map(el=>[el.id,el.scrollTop]))
+  const sections=[
+    ['recovery','Price Recovery',data.recovery,'Down over 1 year and 6 months, up over 1 month, 1 week and 1 day.','Price band','By price band'],
+    ['growth','Business Growth',data,'Year-over-year growth in both revenue and profit, ranked by combined percentile.','Score / 100','See growth scores'],
+    ['news','AI News Sentiment',data.news,'Headline sentiment over the last 72 hours, with more weight on recent news.','−100 to +100','Read headlines']
+  ]
+  $('stocks').innerHTML=sections.map(([key,title,result,description,metric,link])=>{
+    const isNews=key==='news'
+    const seen=new Set()
+    const matches=(result?.rows||[]).filter(row=>{
+      if(exchange&&exchange!==(row.exchange||'NSE'))return false
+      if(filter&&filter!=='industry:'+row.industry&&filter!=='sector:'+row.sector)return false
+      if(saved&&!stars.has(listingKey(row)))return false
+      if(!(row.symbol+' '+row.name).toLowerCase().includes(q))return false
+      if(penny&&!isNews&&row.category>=3)return false
+      if(isNews&&seen.has(row.symbol))return false
+      seen.add(row.symbol)
+      return true
+    })
+    const stamp=isNews?(result?.checked?newsTime(result.checked):'Checking news…'):
+      data.demo?'Fictional examples':result?.date?(result.totals?'NSE + BSE':'NSE only')+' · '+result.date:'Pending'
+    const status=isNews?(result?.checked&&Date.now()/1000-result.checked>3600?'News refresh delayed.':''):
+      result?.update_status||(result?.previous?'Newer session pending.':'')
+    return `<section class="card basis-${key}">
+      <div class="panelhead"><h2>${title}</h2><small>${matches.length}</small></div>
+      <div class="basis-info"><p>${description}</p><small>${esc(stamp)}</small>
+        ${status?`<small class="delayed">${esc(status)}</small>`:''}</div>
+      <div class="row labels"><span>#</span><span>Company</span><span>${metric}</span><span></span></div>
+      <div class="leaders" id="list-${key}" tabindex="0" aria-label="${title}">
+        ${matches.map((row,i)=>stock(row,i+1,key)).join('')||`<p class="empty">${result?.rows?.length?'No stocks match these filters.':'No results available.'}</p>`}
+      </div><button class="detail" data-detail="${key}" ${matches.length?'':'disabled'}>${link} →</button>
+    </section>`
+  }).join('')
+  for(const el of $('stocks').querySelectorAll('.leaders'))el.scrollTop=positions.get(el.id)||0
+}
 function render(){
-  $('explore').setAttribute('aria-pressed',!browsing&&recovery&&!saved)
-  $('growth').setAttribute('aria-pressed',!news&&!browsing&&!recovery&&!saved)
+  $('explore').setAttribute('aria-pressed',(overview||recovery)&&!saved)
+  $('growth').setAttribute('aria-pressed',!overview&&!news&&!browsing&&!recovery&&!saved)
   $('news').setAttribute('aria-pressed',news&&!saved)
   $('stocks').classList.toggle('news',news)
   $('all').setAttribute('aria-pressed',browsing&&!saved)
   $('stocks').classList.toggle('directory',browsing)
-  $('modes').hidden=$('penny').hidden=browsing||news
+  $('penny').hidden=browsing||news
+  $('stocks').classList.toggle('overview',overview)
+  $('sectionTitle').parentElement.hidden=overview
+  $('source').hidden=overview&&!!screen&&!data?.demo
   $('pager').hidden=true
   $('sectionTitle').textContent=browsing?'Company directory':'Stocks Matching This Screen'
   $('stocks').classList.toggle('recovery',recovery)
@@ -105,6 +144,11 @@ function render(){
   const q=$('query').value.trim().toLowerCase()
   const filter=$('industry').value
   const exchange=$('exchange').value
+  if(overview){
+    $('heading').textContent=saved?'Your watchlist':'Top Stocks'
+    $('description').textContent=penny?'Under ₹50 applies to recovery and growth. News scores have no price filter.':'Compare price recovery, business growth and AI news sentiment.'
+    return renderOverview(q,filter,exchange)
+  }
   if(news)return renderNews(q,filter,exchange)
   if(browsing)return renderDirectory(q,filter,exchange)
   let shown=0
@@ -116,12 +160,11 @@ function render(){
       .filter(({row})=>(!saved||stars.has(listingKey(row)))&&(row.symbol+' '+row.name).toLowerCase().includes(q))
       .filter(({row})=>!filter||filter==='industry:'+row.industry||filter==='sector:'+row.sector)
     if(rows.length===0&&(recovery||q||saved||filter||penny||exchange))return ''
-    const visible=rows.slice(0,limit||rows.length)
-    shown+=visible.length
+    shown+=rows.length
     return `<section class="card">
       <div class="panelhead"><h2>${esc(label)}</h2><small>${rows.length} match${rows.length===1?'':'es'}</small></div>
       ${rows.length?`<div class="row labels"><span>#</span><span>Company</span>${recovery?'<span>Overall rank</span>':'<span>Revenue</span><span>Profit</span><span>Score</span>'}<span></span></div>`:'<p class="empty">No companies met both growth criteria.</p>'}
-      ${visible.map(({row,rank})=>stock(row,rank)).join('')}
+      ${rows.map(({row,rank})=>stock(row,rank)).join('')}
     </section>`
   }).join('')
   $('coverage').textContent=shown+' shown · '+screen.compared+' listings screened'+(screen.totals?' · '+screen.totals.NSE+' NSE + '+screen.totals.BSE+' BSE downloaded':'')
@@ -130,6 +173,16 @@ function render(){
 function view(on){saved=on;page=0;$('query').value='';render()}
 function chooseScreen(){
   if(!data)return
+  if(overview){
+    screen={demo:data.demo,rows:[...(data.recovery?.rows||[]),...data.rows,...(data.news?.rows||[])]}
+    $('exchange').disabled=false
+    $('exchange').options[0].textContent='Both exchanges'
+    $('source').textContent=data.demo?'Demo · Fictional prices':''
+    $('notice').textContent=''
+    populateIndustries()
+    render()
+    return
+  }
   if(browsing||news){
     screen=news?data.news:data.directory
     $('exchange').disabled=false
@@ -158,34 +211,37 @@ function chooseScreen(){
   populateIndustries()
   render()
 }
-function switchTab(on){
+function switchTab(on,keep=false){
+  overview=on==='overview'
   news=on==='news'
   browsing=on==='all'
   recovery=on===true
   page=0
-  $('exchange').value=''
-  saved=false
-  $('query').value=''
-  $('industry').value=''
+  if(!keep){
+    $('exchange').value=''
+    saved=false
+    $('query').value=''
+    $('industry').value=''
+  }
   chooseScreen()
 }
-$('explore').onclick=()=>switchTab(true)
+$('explore').onclick=()=>switchTab('overview')
 $('growth').onclick=()=>switchTab(false)
 $('news').onclick=()=>switchTab('news')
 $('all').onclick=()=>switchTab('all')
 $('prev').onclick=()=>{page--;render()}
 $('next').onclick=()=>{page++;render()}
 $('saved').onclick=()=>view(!saved)
-$('query').oninput=$('industry').onchange=$('exchange').onchange=()=>{page=0;render()}
-$('penny').onclick=()=>{penny=!penny;render()}
-$('modes').onclick=e=>{
-  const button=e.target.closest('[data-limit]')
-  if(!button)return
-  limit=Number(button.dataset.limit)
-  for(const b of $('modes').children)b.setAttribute('aria-pressed',b===button)
-  render()
-}
+function refilter(){page=0;if(overview)$('stocks').replaceChildren();render()}
+$('query').oninput=$('industry').onchange=$('exchange').onchange=refilter
+$('penny').onclick=()=>{penny=!penny;refilter()}
 $('stocks').onclick=e=>{
+  const detail=e.target.closest('[data-detail]')?.dataset.detail
+  if(detail){
+    switchTab(detail==='news'?'news':detail==='recovery',true)
+    $('heading').scrollIntoView({block:'start'})
+    return
+  }
   if(e.target.id==='reset'){penny=false;$('exchange').value='';$('industry').value='';$('query').value='';render();return}
   const button=e.target.closest('[data-star]')
   if(!button)return
@@ -214,6 +270,7 @@ async function load(){
     chooseScreen()
   }catch{
     data=screen=null
+    $('source').hidden=false
     $('stocks').replaceChildren()
     $('coverage').textContent=''
     $('source').textContent='Data pending'

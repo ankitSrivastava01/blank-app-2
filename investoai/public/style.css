@@ -31,11 +31,8 @@ h1{font-size:clamp(32px,3.3vw,46px);letter-spacing:-1.8px;line-height:1.2}
 #industry,#penny{border:1px solid #cedcd3;border-radius:10px;background:white;padding:11px 13px;font:600 14px/1.5 "Segoe UI",Arial,sans-serif;color:var(--ink);cursor:pointer}
 #industry{flex:1;min-width:160px;max-width:100%;width:190px;text-overflow:ellipsis}
 #penny[aria-pressed=true]{background:#11563e;color:white;border-color:#11563e}
-@media(max-width:1000px){.toolbar>*{flex:1 1 45%}.tabs{justify-content:center}.search input{min-width:0;width:100%}}
+@media(max-width:1000px){.toolbar>*{flex:1 1 45%}.search input{min-width:0;width:100%}}
 @media(max-width:640px){#industry{width:100%}.toolbar>*{flex:auto}}
-.tabs{background:#e5ebe5;padding:4px;border-radius:11px;display:flex;gap:3px}
-.tabs button{padding:9px 17px;font-size:14px;color:#52665f;border-radius:8px}
-.tabs button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 4px #172c2420}
 .search{background:white;color:var(--muted);gap:9px;padding:10px 14px;border-radius:10px;border:1px solid #dae3db}
 input{border:0;background:none;font-size:14px;width:225px}
 
@@ -69,7 +66,7 @@ dialog p{margin:16px 0 0;color:#465a53}
 .close{position:absolute;right:20px;top:14px;font-size:23px}
 @media(max-width:1100px){.logo{display:none}.wrap{width:95%}}
 @media(max-width:920px){#stocks{grid-template-columns:1fr}.wrap{width:92%}.bar{gap:24px}.title{align-items:flex-start;flex-direction:column;margin:24px 0 18px}.logo{display:grid}}
-@media(max-width:640px){.bar{flex-wrap:wrap;gap:6px;padding-top:15px}nav{order:3;width:100%;height:48px;justify-content:center;gap:45px}.primary{padding:9px 12px}.toolbar{flex-direction:column-reverse;align-items:stretch;gap:10px}input{width:100%}.tabs button{flex:1;padding:9px 4px;font-size:13px}.logo{display:none}.row{padding:10px 5px;grid-template-columns:18px minmax(0,1fr) 17% 14% 14% 26px;font-size:12px}.labels{font-size:10px;text-transform:none}.score{width:33px}.company small{font-size:11px}.panelhead{padding:13px}.panelhead h2{font-size:18px}.brand{font-size:21px}.title h1{font-size:29px}.title p{font-size:14px}.summary{margin-top:14px}}
+@media(max-width:640px){.bar{flex-wrap:wrap;gap:6px;padding-top:15px}nav{order:3;width:100%;height:48px;justify-content:center;gap:45px}.primary{padding:9px 12px}.toolbar{flex-direction:column-reverse;align-items:stretch;gap:10px}input{width:100%}.logo{display:none}.row{padding:10px 5px;grid-template-columns:18px minmax(0,1fr) 17% 14% 14% 26px;font-size:12px}.labels{font-size:10px;text-transform:none}.score{width:33px}.company small{font-size:11px}.panelhead{padding:13px}.panelhead h2{font-size:18px}.brand{font-size:21px}.title h1{font-size:29px}.title p{font-size:14px}.summary{margin-top:14px}}
 
 
 .recovery .row{grid-template-columns:24px minmax(0,1fr) 95px 32px}
@@ -95,3 +92,27 @@ dialog p{margin:16px 0 0;color:#465a53}
 @media(max-width:1100px){.bar{gap:20px}nav{gap:15px}}
 @media(max-width:940px){.bar{flex-wrap:wrap;gap:6px;padding-top:15px}nav{order:3;width:100%;height:48px;justify-content:center}}
 @media(max-width:540px){.bar nav{display:flex;flex-wrap:wrap;height:auto;gap:0 16px}.bar nav button{padding:8px 0}.news .row{padding:10px 6px}}
+#stocks.overview{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
+.overview .card{display:flex;flex-direction:column}
+.overview .panelhead{padding:16px 14px;gap:6px}
+.overview h2{font-size:clamp(16px,1.5vw,20px)}
+.overview .basis-growth .panelhead{background:#e9effd}
+.overview .basis-growth h2:before{background:#4968bf}
+.overview .basis-news .panelhead{background:#f2edff}
+.overview .basis-news h2:before{background:#8662bf}
+.basis-info{padding:12px 15px;color:#455c54;font-size:13px;min-height:106px}
+.basis-info small{display:block;margin-top:5px;font-size:12px}
+.basis-info .delayed{color:#92530c}
+.overview .row{grid-template-columns:30px minmax(0,1fr) 82px 30px;padding:10px 8px;font-size:13px}
+.overview .labels{font-size:10px;text-transform:none}
+.overview .company{gap:6px}
+.overview .company small{font-size:11px}
+.overview .score{justify-self:center}
+.overview .tone{font-size:14px}
+.overview .band{color:var(--ink);font-size:11px;line-height:1.35}
+.overview .leaders{height:clamp(290px,43vh,530px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#b2c8bb transparent}
+.overview .detail{padding:14px;color:var(--green);font-size:14px;border-top:1px solid var(--line);margin-top:auto}
+.overview .detail:hover{background:#f1f8f2}
+@media(max-width:1220px){.overview .logo{display:none}}
+@media(max-width:960px){#stocks.overview{grid-template-columns:1fr}.basis-info{min-height:0}.overview h2{font-size:19px}.overview .leaders{height:auto;max-height:360px}}
+@media print{#stocks.overview{display:block}.overview .leaders{height:auto;max-height:none;overflow:visible}.overview .detail{display:none}.overview .card{display:block}}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#112f2a">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'">
-  <title>InvestoAI · Top Stocks · Recovery</title>
+  <title>InvestoAI · Top Stocks</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
 </head>
@@ -17,16 +17,11 @@
   </div></header>
   <main class="wrap">
     <div class="title">
-      <div><h1 id="heading">Top Stocks · Recovery</h1><p id="description">Negative over 1 year and 6 months. Positive over 1 month, 1 week and 1 day.</p></div>
+      <div><h1 id="heading">Top Stocks</h1><p id="description">Compare price recovery, business growth and AI news sentiment.</p></div>
       <span id="source">Checking rankings…</span>
     </div>
     <div id="notice" role="status"></div>
     <section class="toolbar" aria-label="Stock filters">
-      <div class="tabs" id="modes">
-        <button aria-pressed="false" data-limit="1">Top 1</button>
-        <button aria-pressed="true" data-limit="3">Top 3</button>
-        <button aria-pressed="false" data-limit="0">All matches</button>
-      </div>
       <button id="penny" aria-pressed="false">Penny stocks · Under ₹50</button>
       <select id="exchange" aria-label="Filter by exchange"><option value="">Both exchanges</option><option>NSE</option><option>BSE</option></select>
       <select id="industry" aria-label="Filter by industry or sector"><option value="">All industries</option></select>

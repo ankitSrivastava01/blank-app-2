@@ -1,4 +1,4 @@
-"""InvestoAI's public boundary. The only dynamic response contains derived screens."""
+"""InvestoAI's public boundary. Serves derived screens and private accounts."""
 
 import csv
 import gzip
@@ -19,8 +19,11 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from wsgiref.simple_server import make_server
 
+import accounts
 import bhavcopy
 import news_ai
+import prices
+import sqlite3
 
 
 PUBLIC = Path(__file__).parent / "public"
@@ -444,13 +447,42 @@ def snapshot():
     except (OSError, news_ai.sqlite3.Error):
         logging.warning("Cannot read the news database")
         screen["news"] = {"rows":[]}
+    if prices_enabled():
+        screen = dict(screen, price_view=True)
     return screen
+
+
+def prices_enabled():
+    return os.getenv("INVESTO_PRICE_DISPLAY", "").lower() == "true"
+
+
+def price_history(request):
+    if not prices_enabled() or not isinstance(request, dict):
+        return {"error": "Price display is disabled on this server."}
+    try:
+        points = prices.history(storage(), request.get("exchange"), request.get("symbol"),
+                                target_date(datetime.now(IST)))
+        return {"points": points}
+    except (OSError, sqlite3.Error):
+        return {"error": "Could not read closing prices. Please try again."}
 
 
 def app(environ, start_response):
     path = environ["PATH_INFO"]
+    if path == "/api/account":
+        return accounts.api(storage(), environ, start_response)
     status, mime = "200 OK", "text/plain"
-    if environ["REQUEST_METHOD"] not in ("GET", "HEAD"):
+    if path == "/api/history" and environ["REQUEST_METHOD"] == "POST":
+        mime = "application/json"
+        try:
+            size = int(environ.get("CONTENT_LENGTH") or 0)
+            if not 0 < size <= 1024 or not environ.get("HTTP_X_INVESTO") == "1":
+                raise ValueError
+            result = price_history(json.loads(environ["wsgi.input"].read(size)))
+            payload = json.dumps(result, allow_nan=False).encode()
+        except (ValueError, RecursionError):
+            status, payload = "400 Bad Request", b"{}"
+    elif environ["REQUEST_METHOD"] not in ("GET", "HEAD"):
         status, payload = "405 Method Not Allowed", b"Unsupported method"
     elif path in ASSETS:
         filename, mime = ASSETS[path]
@@ -480,5 +512,7 @@ def app(environ, start_response):
 
 
 if __name__ == "__main__":
+    if os.getenv("RENDER") != "true":
+        os.environ.setdefault("INVESTO_PRICE_DISPLAY", "true")
     with make_server("127.0.0.1", int(os.getenv("PORT", "8510")), app) as httpd:
         httpd.serve_forever()

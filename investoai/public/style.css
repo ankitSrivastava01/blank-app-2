@@ -162,3 +162,41 @@ dialog p{margin:16px 0 0;color:#465a53}
   .asof{padding:9px 12px;gap:3px 12px;font-size:11px}
 }
 @media print{.refreshTools{display:none}.composite .leaders{max-height:none}}
+#account{color:var(--green);padding:9px 12px;border:1px solid #b9d1c4;border-radius:9px;background:white}
+#profile{width:450px;overflow-wrap:anywhere;max-height:85vh}
+#dismiss{float:right;font-size:24px}
+#profile label,#profile input{display:block;width:100%}
+#profile input{padding:10px;border:1px solid #afc6bd;border-radius:8px;margin:5px 0 12px}
+#profile form{margin:16px 0}
+#profile small,#profile p{font-size:13px;color:var(--muted)}
+#profile .primary{margin:16px 0 0}
+#profile button[data-action]{color:var(--green);margin-right:18px}
+#profile .event{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;border-top:1px solid var(--line);padding:10px 0;font-size:14px}
+#profile .event strong{width:100%}
+#accountMessage:empty{display:none}
+.openQuote{display:block;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#085f48;font-weight:700;text-decoration:underline;text-decoration-color:#a5c9bd;text-underline-offset:3px}
+#quote{width:660px;max-width:94vw;max-height:90vh;overscroll-behavior:contain}
+#quoteTitle{line-height:1.2;margin:4px 0 20px;font-size:22px}
+#closeQuote{float:right;font-size:26px;line-height:1;width:32px;height:32px;border-radius:50%;background:#f2f6f3}
+#quote small,#quote p{font-size:13px;color:var(--muted)}
+#priceBody{font-variant-numeric:tabular-nums}
+.quoteValue,.periods{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.quoteValue b{font-size:30px;letter-spacing:-1px}
+.quoteValue span{font-size:13px;font-weight:600}
+.gain{color:#05704c}.loss{color:#a83c32}
+.periods{margin:18px 0;padding:4px;background:#f0f5f0;border-radius:10px;gap:2px}
+.periods button{flex:1;padding:6px;border-radius:7px;font-size:14px}
+.periods button[aria-pressed=true]{color:white;background:#123c30}
+#quote svg{display:block;width:100%;cursor:crosshair}
+#quote input{width:100%;accent-color:#087454;margin:14px 0 0}
+#quote #reading{font-size:13px;text-align:right}
+#quote details{margin:12px 0 0}
+#quote table{width:100%;text-align:left;font-size:14px}
+#quote :is(th,td):last-child{text-align:right}
+@media(max-width:560px){#quote{padding:17px}.quoteValue{gap:3px 12px}#quote .chartlabel{gap:6px;flex-wrap:wrap}}
+@media print{#quote{display:none}}
+#stockPicker:not([hidden]){display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:18px;padding:16px;background:#e7f2e9;border-radius:12px}
+#stockPicker label{font-weight:700;color:#124833}
+#stockChoice{flex:1;min-width:0;max-width:100%;text-overflow:ellipsis;background:white;border:1px solid #afc6bd;border-radius:9px;padding:10px 12px;min-height:44px;color:var(--ink);font:inherit;cursor:pointer}
+#stockPicker small{color:#476857}
+@media(max-width:820px){#stockPicker:not([hidden]){align-items:stretch;flex-direction:column;gap:7px}#stockChoice{flex:auto;width:100%}}

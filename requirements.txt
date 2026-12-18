@@ -1,2 +1,2 @@
 -r investoai/requirements.txt
-streamlit>=1.50,<2
+streamlit>=1.61,<2

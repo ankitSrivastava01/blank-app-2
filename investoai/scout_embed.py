@@ -3,7 +3,41 @@
 import base64
 import hashlib
 import json
-from server import PUBLIC, snapshot
+import accounts
+from server import PUBLIC, price_history, snapshot, storage
+
+
+def account_bridge(st):
+    # Keep the token in the server session. Only pass transient requests and replies.
+    bridge = st.components.v2.component("investo_account", js="""
+    export default function({data,setTriggerValue}) {
+      window.investoRequest = request => setTriggerValue("request",request)
+      if(data) window.dispatchEvent(new CustomEvent("investoReply",{detail:data}))
+      return () => { delete window.investoRequest }
+    }
+    """)
+
+    @st.fragment
+    def connect():
+        state = st.session_state
+        result = bridge(key="investo", data=state.pop("reply", None),
+                        on_request_change=lambda: None)
+        if result.request:
+            request = result.request
+            if not isinstance(request, dict) or not isinstance(request.get("id"), str):
+                return
+            if request.get("action") == "refresh":
+                state.version = state.get("version", 0) + 1
+                st.rerun()
+            if request.get("action") == "history":
+                reply = price_history(request)
+            else:
+                reply, state.token = accounts.dispatch(storage(), state.get("token", ""),
+                                                       request, st.context.ip_address or "unknown")
+            state.reply = dict(reply, requestId=request["id"])
+            st.rerun(scope="fragment")
+
+    connect()
 
 
 def document(result):
@@ -36,7 +70,8 @@ def show():
             #investo-print{display:block}
         }</style>""", unsafe_allow_html=True)
 
-    page = document(snapshot())
+    account_bridge(st)
+    page = document(snapshot()) + f"<!--snapshot {st.session_state.get('version', 0)}-->"
     if hasattr(st, "iframe"):
         st.iframe(page, height="content")
     else:

@@ -18,7 +18,7 @@ function populateIndustries(){
   select.value=current
   if(select.selectedIndex<0)select.selectedIndex=0
 }
-const storageKey=()=>screen.demo?'growth-demo':'growth-nse'
+const storageKey=()=>(screen.demo?'growth-demo':'growth-nse')+(member?'-'+member.id:'')
 const listingKey=row=>row.exchange==='BSE'?'BSE:'+row.symbol:row.symbol
 function combine(results){
   const listings=new Map()
@@ -48,21 +48,41 @@ function breakdown(row){
 const colors=['#cdebdc','#dbe8ff','#f9e2cf','#e9e2fa','#f8edbe','#d5edef']
 function stock(row,rank,basis){
   const on=stars.has(listingKey(row))
+  const chart=data.price_view && (!data.demo || browsing || news || basis==='news')
+  const company=chart?`<button type="button" class="openQuote" data-symbol="${esc(row.symbol)}" data-exchange="${esc(row.exchange||'NSE')}" aria-haspopup="dialog" aria-label="Price chart for ${esc(row.name)}">${esc(row.name)}</button>`:`<strong>${esc(row.name)}</strong>`
   return `<div class="row">
     <span class="rank">${rank}</span>
     <div class="company">
       <span class="logo" style="background:${colors[row.symbol.charCodeAt(0)%6]}">${esc(row.symbol.slice(0,2))}</span>
-      <div title="${esc(row.name)} · ${esc(row.industry||row.sector)}"><strong>${esc(row.name)}</strong><small>${esc(row.exchange||'NSE')} · ${esc(row.symbol)} · ${esc(row.industry||row.sector)}</small></div>
+      <div title="${esc(row.name)} · ${esc(row.industry||row.sector)}">${company}<small>${esc(row.exchange||'NSE')} · ${esc(row.symbol)} · ${esc(row.industry||row.sector)}</small></div>
     </div>
     ${basis==='combined'?breakdown(row):basis==='recovery'?`<small class="band">${esc(data.categories[row.category])}</small>`:basis==='growth'?`<b class="score">${row.score}</b>`:news||basis==='news'?`<b class="tone ${row.score<0?'negative':''}">${row.score>0?'+':''}${row.score}</b>`:browsing?'':recovery?`<b class="overall">#${row.overall}</b>`:`<span>${row.revenue}</span><span>${row.profit}</span><b class="score">${row.score}</b>`}
     <button class="mark" aria-label="Watch ${esc(row.exchange||'NSE')} ${esc(row.symbol)}" aria-pressed="${on}" data-star="${esc(listingKey(row))}">
       <svg viewBox="0 0 24 24" width="21" height="21" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7"><path d="M6 4Q6 3 8 3H16Q18 3 18 4V21L12 17L6 21Z"/></svg>
     </button></div>`
 }
+let pickerFilter
 function renderDirectory(q,filter,exchange){
   const matches=screen.rows.filter(r=>(!exchange||exchange===r.exchange)
     &&(!filter||filter==='sector:'+r.sector)&&(!saved||stars.has(listingKey(r)))
     &&(r.symbol+' '+r.name).toLowerCase().includes(q))
+  const currentFilter=JSON.stringify([q,filter,exchange,saved?[...stars]:null])
+  if(data.price_view && pickerFilter!==currentFilter){
+    pickerFilter=currentFilter
+    const picker=$('stockChoice')
+    const prompt=new Option(matches.length?'Select a stock and exchange':'No stocks match your filters','')
+    const options=document.createDocumentFragment()
+    options.append(prompt)
+    for(const row of matches){
+      options.append(new Option(row.name+' / '+row.symbol+' / '+row.exchange,listingKey(row)))
+    }
+    picker.replaceChildren(options)
+    picker.disabled=!matches.length
+    picker.onchange=()=>{
+      const row=matches[picker.selectedIndex-1]
+      if(row)openQuote(row.symbol,row.exchange,row.name)
+    }
+  }
   const pages=Math.ceil(matches.length/pageSize)
   page=Math.min(page,Math.max(0,pages-1))
   const start=page*pageSize
@@ -149,6 +169,7 @@ function renderOverview(q,filter,exchange){
   for(const el of $('stocks').querySelectorAll('.leaders'))el.scrollTop=positions.get(el.id)||0
 }
 function render(){
+  $('stockPicker').hidden=!(browsing&&data?.price_view)
   $('explore').setAttribute('aria-pressed',(overview||recovery)&&!saved)
   $('growth').setAttribute('aria-pressed',!overview&&!news&&!browsing&&!recovery&&!saved)
   $('news').setAttribute('aria-pressed',news&&!saved)
@@ -248,6 +269,7 @@ function chooseScreen(){
   render()
 }
 function switchTab(on,keep=false){
+  track(on==='overview'?'Top Stocks':on==='news'?'News Leaders':on==='all'?'All Stocks':on===true?'Price Recovery':'Growth Stocks')
   overview=on==='overview'
   news=on==='news'
   browsing=on==='all'
@@ -267,11 +289,13 @@ $('news').onclick=()=>switchTab('news')
 $('all').onclick=()=>switchTab('all')
 $('prev').onclick=()=>{page--;render()}
 $('next').onclick=()=>{page++;render()}
-$('saved').onclick=()=>view(!saved)
+$('saved').onclick=()=>{if(!saved)track('Watchlist');view(!saved)}
 function refilter(){page=0;if(overview)$('stocks').replaceChildren();render()}
 $('query').oninput=$('industry').onchange=$('exchange').onchange=refilter
 $('penny').onclick=()=>{penny=!penny;refilter()}
 $('stocks').onclick=e=>{
+  const listing=e.target.closest('.openQuote')
+  if(listing)return openQuote(listing.dataset.symbol,listing.dataset.exchange,listing.textContent)
   const detail=e.target.closest('[data-detail]')?.dataset.detail
   if(detail){
     switchTab(detail==='news'?'news':detail==='recovery',true)
@@ -283,6 +307,7 @@ $('stocks').onclick=e=>{
   if(!button)return
   const symbol=button.dataset.star
   if(stars.has(symbol))stars.delete(symbol);else stars.add(symbol)
+  track(stars.has(symbol)?'Added bookmark':'Removed bookmark')
   try{localStorage.setItem(storageKey(),JSON.stringify([...stars]))}
   catch{$('notice').textContent='Bookmarks are available only in this tab.'}
   if(saved)return render()
@@ -319,12 +344,17 @@ function restore(state){
     scroller().scrollTop=state.top
   }))
 }
-$('refresh').onclick=()=>{
+$('refresh').onclick=async()=>{
+  track('Refresh')
   const state=remember()
   if(!embedded)return load(state)
   try{
     sessionStorage.setItem(refreshKey,JSON.stringify(state))
-    window.parent.location.reload()
+    $('refresh').disabled=true
+    await pending
+    setTimeout(()=>{$('refresh').disabled=false},8000)
+    if(hostWindow.investoRequest)hostWindow.investoRequest({action:'refresh',id:String(++sequence)})
+    else window.parent.location.reload()
   }catch{
     $('checked').textContent='Refresh blocked. Reload in your browser.'
   }
@@ -345,6 +375,7 @@ async function load(state){
       next=await response.json()
     }
     if(!Array.isArray(next?.categories))throw Error()
+    pickerFilter=undefined
     next.combined=combine(next)
     screen=next
     if(state){
@@ -371,5 +402,206 @@ async function load(state){
     $('refresh').disabled=false
   }
 }
-load()
 
+// The Streamlit iframe uses the parent session. Standalone uses an HttpOnly cookie.
+let member=null, sequence=0
+const hostWindow=window.parent
+async function requestAccount(action, fields={}){
+  const id=String(Date.now())+'-'+(++sequence)
+  const body={...fields,action,id}
+  if(!embedded){
+    const response=await fetch(action==='history'?'/api/history':'/api/account',{method:'POST',headers:{'X-Investo':'1','Content-Type':'application/json'},body:JSON.stringify(body)})
+    if(!response.ok)throw Error()
+    return response.json()
+  }
+  for(let i=0;i<50&&!hostWindow.investoRequest;i++)await new Promise(resolve=>setTimeout(resolve,100))
+  return new Promise((resolve,reject)=>{
+    const done=()=>{clearTimeout(timer);hostWindow.removeEventListener('investoReply',receive)}
+    const receive=e=>{if(e.detail.requestId===id){done();resolve(e.detail)}}
+    const timer=setTimeout(()=>{done();reject(Error())},action==='history'?60000:12000)
+    hostWindow.addEventListener('investoReply',receive)
+    hostWindow.investoRequest(body)
+  })
+}
+let pending=Promise.resolve()
+function accountRequest(...args){
+  const next=pending.then(()=>requestAccount(...args))
+  pending=next.catch(()=>{})
+  return next
+}
+function track(event){
+  if(member)accountRequest('track',{event}).then(reply=>{
+    if(reply.user===null)setMember(null)
+  }).catch(()=>{})
+}
+function setMember(user){
+  member=user
+  $('account').textContent=user?'My profile':'Sign in'
+  if(screen){
+    try{stars=new Set(JSON.parse(localStorage.getItem(storageKey())||'[]'))}catch{stars=new Set()}
+    render()
+  }
+}
+const profile=$('profile'), bodyPanel=$('accountBody'), message=$('accountMessage')
+function emailForm(purpose,email=''){
+  $('accountTitle').textContent=purpose==='signup'?'Verify your email':'Reset password'
+  message.textContent=''
+  bodyPanel.innerHTML=`<form method="post" data-action="code">
+    <input type="hidden" name="purpose" value="${purpose}">
+    <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254" value="${esc(email)}"></label>
+    <small>We will send a single-use code valid for 10 minutes.</small>
+    <button class="primary">Send code</button></form>
+    <button data-action="loginForm">Back to sign in</button>`
+}
+function accountForm(signup,reset=false,email=''){
+  $('accountTitle').textContent=reset?'Reset password':signup?'Create account':'Sign in'
+  message.textContent=''
+  bodyPanel.innerHTML=`<form method="post" data-action="${reset?'reset':signup?'signup':'login'}">
+    ${signup?'<label>Display name<input name="name" autocomplete="name" required maxlength="60"></label>':''}
+    <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254" value="${esc(email)}" ${email?'readonly':''}></label>
+    ${email?'<label>Email code<input name="code" autocomplete="one-time-code" autocapitalize="none" required maxlength="16"></label><small>Check your inbox. The code expires in 10 minutes.</small>':''}
+    <label>${reset?'New password':'Password'}<input name="password" type="password" autocomplete="${signup||reset?'new':'current'}-password" required minlength="12" maxlength="128"></label>
+    <small>Use 12 to 128 characters. Your session lasts up to 8 hours.</small>
+    <p>We save your latest 100 account, screen, refresh and bookmark actions. You and authorized admins can view them. Search terms and stock symbols are excluded.</p>
+    <button class="primary">${reset?'Reset password':signup?'Create account':'Sign in'}</button></form>
+    ${email?'<button data-action="resend">Request another code</button><button data-action="loginForm">Sign in</button>':
+    '<button data-action="signupForm">Create an account</button><button data-action="forgot">Forgot password?</button>'}`
+}
+const dateLabel=stamp=>new Date(stamp*1000).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'})
+function accountView(result){
+  const admin=result.total!==undefined
+  $('accountTitle').textContent=admin?'Admin dashboard':'My profile'
+  const user=result.user
+  bodyPanel.innerHTML=(admin?`<p>${result.total} registered accounts</p><button data-action="profile">Back to profile</button>`:
+    `<p>${esc(user.email)}</p><small>Joined ${dateLabel(user.created)} IST<br>Account ID ${esc(user.id)}</small>
+    <form method="post" data-action="edit"><label>Display name<input name="name" required maxlength="60" value="${esc(user.name)}"></label>
+    <button class="primary">Save name</button></form>
+    ${user.admin?'<button data-action="admin">Admin dashboard</button>':''}
+    <button data-action="logout">Sign out</button>`)+
+    '<h3>Recent activity &middot; IST</h3>'+result.activity.map(item=>`<div class="event">
+    ${admin?`<strong>${esc(item.name)} &middot; ${esc(item.email)}</strong>`:''}
+    <span>${esc(item.event)}</span><small>${dateLabel(item.stamp)}</small></div>`).join('')
+}
+async function accountAction(action,fields){
+  message.textContent='Please wait...'
+  bodyPanel.inert=true
+  try{
+    const result=await accountRequest(action,fields)
+    if(result.error){message.textContent=result.error;return}
+    message.textContent=''
+    if('user' in result && member?.id!==result.user?.id)setMember(result.user)
+    if(action==='logout'){profile.close();return}
+    if(!profile.open)return
+    if(result.sent){accountForm(fields.purpose==='signup',fields.purpose==='reset',fields.email);return}
+    if(result.reset){setMember(null);accountForm(false);message.textContent='Password reset. Sign in with your new password.';return}
+    if(result.user||result.total!==undefined)accountView(result)
+    else accountForm(false)
+  }catch{message.textContent='Account service unavailable. Please try again.'}
+  finally{bodyPanel.inert=false}
+}
+$('account').onclick=()=>{
+  bodyPanel.replaceChildren()
+  positionDialog(profile)
+  profile.showModal()
+  accountAction('profile')
+}
+function positionDialog(dialog){
+  if(embedded && window.frameElement){
+    dialog.style.margin='0 auto'
+    dialog.style.top=Math.max(16,24-window.frameElement.getBoundingClientRect().top)+'px'
+    dialog.style.maxHeight=Math.max(160,hostWindow.innerHeight-54)+'px'
+  }
+}
+$('dismiss').onclick=()=>profile.close()
+profile.onclose=()=>bodyPanel.replaceChildren()
+bodyPanel.onsubmit=e=>{
+  e.preventDefault()
+  const form=e.target
+  accountAction(form.dataset.action,Object.fromEntries(new FormData(form)))
+  if(form.elements.password)form.elements.password.value=''
+}
+bodyPanel.onclick=e=>{
+  const action=e.target.closest('button')?.dataset.action
+  if(action==='loginForm')accountForm(false)
+  else if(action==='signupForm'||action==='forgot')emailForm(action==='signupForm'?'signup':'reset')
+  else if(action==='resend'){
+    const form=bodyPanel.querySelector('form')
+    emailForm(form.dataset.action,form.elements.email.value)
+  }
+  else if(action)accountAction(action)
+}
+accountRequest('profile').then(result=>{if(result.user)setMember(result.user)}).catch(()=>{})
+
+load()
+const quote=$('quote'), priceBody=$('priceBody')
+const money=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'})
+const displayDay=day=>new Date(day).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
+let quoteRequest=0
+$('closeQuote').onclick=()=>quote.close()
+quote.onclose=()=>{if(!quote.open){quoteRequest++;priceBody.replaceChildren();$('stockChoice').selectedIndex=0}}
+async function openQuote(symbol,exchange,name){
+  const request=++quoteRequest
+  $('quoteListing').textContent=exchange+' / '+symbol
+  $('quoteTitle').textContent=name
+  priceBody.textContent='Reading saved closing prices...'
+  positionDialog(quote)
+  quote.showModal()
+  quote.scrollTop=0
+  try{
+    const result=await accountRequest('history',{symbol,exchange})
+    if(request!==quoteRequest)return
+    if(result.error||!result.points?.length){
+      priceBody.textContent=result.error||'No traded close is saved for this listing. Check again after the next exchange report.'
+      return
+    }
+    drawHistory(result.points,'All')
+  }catch{
+    if(request===quoteRequest)priceBody.textContent='Price history unavailable. Close and reopen to retry.'
+  }
+}
+function drawHistory(points,range){
+  const [latest,price]=points.at(-1)
+  const periods={'1W':7,'1M':30,'6M':180,'1Y':365,'All':Infinity}
+  const rows=points.filter(([day])=>Date.parse(latest)-Date.parse(day)<=periods[range]*86400000)
+  const change=100*(price/rows[0][1]-1)
+  const values=rows.map(r=>r[1]), low=Math.min(...values), high=Math.max(...values)
+  const start=Date.parse(rows[0][0]), end=Date.parse(latest)
+  const coords=rows.map(([day,n])=>[10+580*(Date.parse(day)-start)/(end-start||1),high===low?100:184-168*(n-low)/(high-low)])
+  const line=coords.map(pair=>pair.join(',')).join(' ')
+  priceBody.innerHTML=`<div class="quoteValue"><b>${money.format(price)}</b>
+    ${rows.length>1?`<span class="${change<0?'loss':'gain'}">${change>=0?'+':''}${change.toFixed(2)}% since ${displayDay(rows[0][0])}</span>`:''}</div>
+    <small>Last saved close &middot; ${displayDay(latest)}</small>
+    <div class="periods" aria-label="Chart period">${Object.keys(periods).map(key=>`<button aria-pressed="${key===range}">${key}</button>`).join('')}</div>
+    ${rows.length>1?`<div class="chartlabel"><small>High ${money.format(high)}</small><strong id="reading"></strong></div>
+    <svg viewBox="0 0 600 200" role="img" aria-label="Historical closing prices. Values listed below.">
+      <path d="M10 16H590 M10 100H590 M10 184H590" stroke="#dce5de" fill="none" stroke-dasharray="5 6"/>
+      <polygon points="10,196 ${line} 590,196" fill="#e0f4e7" opacity=".7"/>
+      <polyline points="${line}" stroke="#087454" fill="none" stroke-width="3" stroke-linejoin="round"/>
+      ${coords.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#087454"/>`).join('')}
+      <circle id="cursor" r="7" fill="#143e34" stroke="white" stroke-width="2"/>
+    </svg>
+    <div class="chartlabel"><small>${displayDay(rows[0][0])}</small><small>${displayDay(latest)}</small></div>
+    <input type="range" min="0" max="${rows.length-1}" value="${rows.length-1}" aria-label="Inspect a saved close">
+    <small>Low ${money.format(low)}</small>`:'<p>Only one close in this period. Choose a longer range to compare prices.</p>'}
+    <p>Bhavcopy &middot; ${rows.length} saved closes. Lines connect available dates. Prices are unadjusted for corporate actions.</p>
+    <details><summary>Closing prices by date</summary><table><thead><tr><th>Date</th><th>Close</th></tr></thead>
+    <tbody>${[...rows].reverse().map(([day,n])=>`<tr><td>${displayDay(day)}</td><td>${money.format(n)}</td></tr>`).join('')}</tbody></table></details>`
+  for(const key of priceBody.querySelectorAll('.periods button')){
+    key.onclick=()=>{drawHistory(points,key.textContent);priceBody.querySelector('[aria-pressed=true]').focus({preventScroll:true})}
+  }
+  if(rows.length<2)return
+  const slider=priceBody.querySelector('input'), graph=priceBody.querySelector('svg')
+  function inspect(i){
+    slider.value=i
+    $('cursor').setAttribute('cx',coords[i][0])
+    $('cursor').setAttribute('cy',coords[i][1])
+    $('reading').textContent=displayDay(rows[i][0])+' / '+money.format(rows[i][1])
+    slider.setAttribute('aria-valuetext',$('reading').textContent)
+  }
+  slider.oninput=()=>inspect(+slider.value)
+  graph.onpointermove=graph.onclick=e=>{
+    const rect=graph.getBoundingClientRect(), x=600*(e.clientX-rect.left)/rect.width
+    inspect(coords.reduce((best,[a],i)=>Math.abs(x-a)<Math.abs(x-coords[best][0])?i:best,0))
+  }
+  inspect(rows.length-1)
+}

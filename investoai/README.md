@@ -1,6 +1,26 @@
 # InvestoAI — Growth stocks by price
 
-Run `python investoai/server.py` from the repository root to read .cache/investoai/screen.csv if present or preview fictional examples at http://127.0.0.1:8510. Verify with `python -m unittest discover -s investoai`. Only the public assets and a derived response are served. The browser stores saved symbols on the device.
+Run `python investoai/server.py` from the repository root to read .cache/investoai/screen.csv if present or preview fictional examples at http://127.0.0.1:8510. Verify with `python -m unittest discover -s investoai`. Visitors can browse without signing in. The browser stores saved symbols on the device with separate keys for guests and each account. Bookmarks remain on the device after logout.
+
+## Individual price charts
+
+Run `python investoai/server.py` for local access. In All Stocks, use the Stock price & chart dropdown to select any filtered listing across all pages. Alternatively, select an underlined company name to open the exchange-specific closing price, range chart and dated values without changing the rankings. The local server binds to 127.0.0.1 and enables this view by default. Use `INVESTO_PRICE_DISPLAY=false` to hide it. Streamlit and Gunicorn require `INVESTO_PRICE_DISPLAY=true` on the server. Enable shared display only with permission for raw historical prices. This switch exposes a per-listing endpoint to all visitors including guests.
+
+The first lookup indexes the local bhavcopy folder in closes.sqlite3. Later requests import new and modified reports. The chart uses traded closes from the last 380 calendar days, matched by exchange and ISIN. It connects available dates, which can be sparse. The percentage compares the first and last displayed observations. No prices are reconstructed from scores or returns. A listing without a saved trade shows an empty state. Charts do not call a provider.
+
+## Accounts and activity
+
+Use Sign in > Create an account to register with a display name, email and password. Email is the login identifier. Signup and Forgot password require a single-use code sent to the address. Codes expire after ten minutes. A password reset ends existing sessions and requires a fresh login. Accounts from the unverified prototype must use Forgot password once.
+
+Configure RESEND_API_KEY and INVESTO_FROM_EMAIL on the server using a sending address on a verified Resend domain. Keep the key out of Git. Delivery uses HTTPS. Requests are limited to three per address in 15 minutes. No messages are sent by the automated tests.
+
+Users can change their display name in My profile. Sessions expire after eight hours at most. In Streamlit a full browser reload may end the session. The dashboard Refresh button preserves it.
+
+The private SQLite file accounts.sqlite3 sits beside screen.csv, outside public/. Use a single service with a persistent disk mounted at /opt/render/project/src/data on Render before accepting registrations. Confirm that the running service has the mount. On Render the app checks that the parent of the private directory is a mount point. Without that disk, account requests are blocked and public screens remain available. Use the root Blueprint for accounts. The separate free service has no persistent disk. Keep database backups private. Serve over HTTPS in production.
+
+My profile shows up to 100 recent events per account. Recorded actions include account creation, login, logout, display name edits, screen selections, bookmark changes and manual refresh. The activity table omits queries and symbols. Browsing events are client-reported and may be incomplete. Login throttling uses hashes of client addresses and email with a 15-minute window.
+
+Admin access defaults to nobody. Register your own account, copy the Account ID from My profile, then set INVESTO_ADMIN_IDS in the server environment to that ID and restart. Multiple IDs can be separated by commas without spaces. Only add independently confirmed account IDs. My profile > Admin dashboard shows the account count and latest 100 events across users, including display names and email addresses. Remove an ID and restart to revoke access.
 
 ## Render
 

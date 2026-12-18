@@ -15,5 +15,9 @@ services:
     envVars:
       - key: PRICE_SOURCE
         value: bharatstock
+      - key: RESEND_API_KEY
+        sync: false
+      - key: INVESTO_FROM_EMAIL
+        sync: false
       - key: BHARATSTOCK_API_KEY
         sync: false

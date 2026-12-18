@@ -19,6 +19,7 @@
     <div class="title">
       <div><h1 id="heading">Top Stocks</h1><p id="description">Compare price recovery, business growth and AI news sentiment.</p></div>
       <div class="refreshTools"><span id="source">Checking rankings…</span>
+        <button id="account" aria-haspopup="dialog">Sign in</button>
         <button id="refresh" title="Read the latest saved results"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 2v6h-6"/></svg>Refresh</button>
         <small id="checked" role="status"></small>
       </div>
@@ -30,11 +31,28 @@
       <select id="industry" aria-label="Filter by industry or sector"><option value="">All industries</option></select>
       <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="query" aria-label="Search stocks" placeholder="Search company or ticker"></label>
     </section>
+    <section id="stockPicker" hidden>
+      <label for="stockChoice">Stock price &amp; chart</label>
+      <select id="stockChoice" aria-haspopup="dialog"></select>
+      <small>Use search or filters above to narrow the list.</small>
+    </section>
     <div class="summary"><h2 id="sectionTitle">Stocks Matching This Screen</h2><span id="coverage"></span></div>
     <div id="pager" hidden><button id="prev">← Previous</button><span id="pageInfo"></span><button id="next">Next →</button></div>
     <div id="stocks" aria-live="polite"></div>
     <footer>A low share price does not mean a company is undervalued. For research only.</footer>
   </main>
+  <dialog id="quote" aria-labelledby="quoteTitle">
+    <button id="closeQuote" aria-label="Close stock view">&times;</button>
+    <small id="quoteListing"></small>
+    <h2 id="quoteTitle"></h2>
+    <div id="priceBody" aria-live="polite"></div>
+  </dialog>
+  <dialog id="profile" aria-labelledby="accountTitle">
+    <button id="dismiss" aria-label="Close account">&times;</button>
+    <h2 id="accountTitle">Sign in</h2>
+    <p id="accountMessage" role="status"></p>
+    <div id="accountBody"></div>
+  </dialog>
   <dialog id="help"><button class="close" aria-label="Close">×</button><h2>Ranking formula</h2>
     <p><strong>Overall rank</strong> includes exchange listings present in at least two screens. We average the available scores with equal weight. Recovery runs from 100 for the first match to 0 for the last. Growth uses its 0–100 score. News uses (sentiment + 100) ÷ 2. A dash means the listing has no result on that screen. We exclude missing scores. Ties favour more screens, then ticker and exchange.</p>
     <p>Each screen can have a different date. Filters keep the original overall rank. The combined score is a comparison tool, not a forecast. Refresh loads the latest saved results on request.</p>

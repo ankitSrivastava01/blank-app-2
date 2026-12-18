@@ -36,13 +36,9 @@ def show():
             #investo-print{display:block}
         }</style>""", unsafe_allow_html=True)
 
-    @st.fragment(run_every=60)
-    def refresh():
-        page = document(snapshot())
-        if hasattr(st, "iframe"):
-            st.iframe(page, height="content")
-        else:
-            import streamlit.components.v1 as components
-            components.html(page, height=960, scrolling=True)
-
-    refresh()
+    page = document(snapshot())
+    if hasattr(st, "iframe"):
+        st.iframe(page, height="content")
+    else:
+        import streamlit.components.v1 as components
+        components.html(page, height=960, scrolling=True)

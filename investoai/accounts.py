@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS codes (
 CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, uid TEXT, expires INTEGER);
 CREATE TABLE IF NOT EXISTS activity (uid TEXT, event TEXT, stamp INTEGER);
 CREATE INDEX IF NOT EXISTS activity_uid ON activity(uid, stamp);
+CREATE TABLE IF NOT EXISTS visits (day INTEGER PRIMARY KEY, total INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS attempts (label TEXT, stamp INTEGER);
 """
 
@@ -108,6 +109,12 @@ def dispatch(folder, token, body, client):
 def handle(db, token, body, client):
     now = int(time.time())
     action = body.get("action")
+    # IST has no daylight saving transitions. Store just a day and a count.
+    today = (now + 19800) // 86400
+    if action == "visit":
+        db.execute("""INSERT INTO visits VALUES (?, 1)
+                      ON CONFLICT(day) DO UPDATE SET total=total+1""", (today,))
+        return {"ok": True}, token
     user = db.execute("""SELECT id,name,email,created FROM users JOIN sessions ON id=sessions.uid JOIN verified ON id=verified.uid
                        WHERE hash=? AND expires>?""", (fingerprint(token), now)).fetchone()
     event = None
@@ -201,7 +208,11 @@ def handle(db, token, body, client):
     if action == "admin":
         if not admin:
             raise ValueError("Admin access required.")
-        return {"total": db.execute("SELECT count(*) FROM users").fetchone()[0],
+        visits = {label: db.execute("SELECT coalesce(sum(total),0) FROM visits WHERE day BETWEEN ? AND ?",
+                                    (today - days + 1, today)).fetchone()[0]
+                  for label, days in (("today", 1), ("week", 7), ("month", 30))}
+        visits["total"] = db.execute("SELECT coalesce(sum(total),0) FROM visits").fetchone()[0]
+        return {"visits": visits, "total": db.execute("SELECT count(*) FROM users").fetchone()[0],
                 "activity": history(db)}, token
     return {"user": dict(user, admin=admin), "activity": history(db, uid)}, token
 

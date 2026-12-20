@@ -152,13 +152,14 @@ function renderOverview(q,filter,exchange){
       seen.add(row.symbol)
       return true
     })
-    const stamp=isNews?(result?.checked?newsTime(result.checked):'Checking news…'):
+    const stamp=isNews?(result?.checked?newsTime(result.checked):'No news timestamp'):
       data.demo?'Fictional examples':result?.date?(result.totals?'NSE + BSE':'NSE only')+' · '+result.date:'Pending'
-    const status=isNews?(result?.checked&&Date.now()/1000-result.checked>3600?'News refresh delayed.':''):
-      result?.update_status||(result?.previous?'Newer session pending.':'')
+    const status=isNews?(!result?.checked?'No news update recorded.':Date.now()/1000-result.checked>3600?'News refresh delayed.':''):
+      result?.update_status||(result?.previous?'Older snapshot. Newer session pending.':!result?.date&&!data.demo?'No market snapshot available.':'')
     return `<section class="card basis-${key}">
       <div class="panelhead"><h2>${title}</h2><small>${matches.length}</small></div>
       <div class="basis-info"><p>${description}</p><small>${esc(stamp)}</small>
+        <small>${esc(isNews?'Economic Times / Mint / Google News RSS':data.demo?'Demo':result?.source||(key==='growth'?'BharatStock screener':'Saved screener returns'))}</small>
         ${status?`<small class="delayed">${esc(status)}</small>`:''}</div>
       <div class="row labels"><span>#</span><span>Company</span><span>${metric}</span><span></span></div>
       <div class="leaders" id="list-${key}" tabindex="0" aria-label="${title}">
@@ -247,7 +248,7 @@ function chooseScreen(){
     $('source').textContent='Directory CSV · '+screen.date
     $('notice').textContent=''
     if(news){
-      $('source').textContent=screen.checked?'Updated '+newsTime(screen.checked):'Checking news…'
+      $('source').textContent=screen.checked?'Updated '+newsTime(screen.checked):'No news timestamp'
       if(screen.checked&&Date.now()/1000-screen.checked>3600)$('notice').textContent='News refresh delayed. Showing saved headlines from the past 72 hours.'
     }
     populateIndustries()
@@ -394,7 +395,6 @@ async function load(state){
     if(data){$('checked').textContent='Refresh failed · Saved view retained';return}
     data=screen=null
     $('source').hidden=false
-    $('stocks').replaceChildren()
     $('coverage').textContent=''
     $('source').textContent='Data pending'
     $('notice').textContent='Rankings unavailable. Select Refresh to try again.'
@@ -472,7 +472,14 @@ function accountView(result){
   const admin=result.total!==undefined
   $('accountTitle').textContent=admin?'Admin dashboard':'My profile'
   const user=result.user
-  bodyPanel.innerHTML=(admin?`<p>${result.total} registered accounts</p><button data-action="profile">Back to profile</button>`:
+  bodyPanel.innerHTML=(admin?`<p>${result.total} registered accounts</p>
+    <h3>Site visits (IST)</h3>
+    <div class="event">Today <strong>${result.visits.today}</strong></div>
+    <div class="event">Last 7 days <strong>${result.visits.week}</strong></div>
+    <div class="event">Last 30 days <strong>${result.visits.month}</strong></div>
+    <div class="event">All time <strong>${result.visits.total}</strong></div>
+    <small>Estimated visits, counted once per browser tab per day. These are not unique people.</small>
+    <button data-action="profile">Back to profile</button>`:
     `<p>${esc(user.email)}</p><small>Joined ${dateLabel(user.created)} IST<br>Account ID ${esc(user.id)}</small>
     <form method="post" data-action="edit"><label>Display name<input name="name" required maxlength="60" value="${esc(user.name)}"></label>
     <button class="primary">Save name</button></form>

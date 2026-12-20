@@ -8,6 +8,7 @@ import logging
 import math
 import os
 import re
+import sqlite3
 import threading
 import time
 from bisect import bisect_left, bisect_right
@@ -22,12 +23,16 @@ from wsgiref.simple_server import make_server
 import accounts
 import bhavcopy
 import news_ai
+import pages
 import prices
-import sqlite3
 
 
 PUBLIC = Path(__file__).parent / "public"
-ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
+ASSETS = {"/visits.js": ("visits.js", "text/javascript"),
+          "/library.css": ("library.css", "text/css"),
+          "/calculator.mjs": ("calculator.mjs", "text/javascript"),
+          "/consent.js": ("consent.js", "text/javascript"),
+          "/style.css": ("style.css", "text/css"),
           "/app.mjs": ("app.mjs", "text/javascript")}
 IST = timezone(timedelta(hours=5, minutes=30))
 EXCHANGES = ("NSE", "BSE")
@@ -472,6 +477,7 @@ def app(environ, start_response):
     if path == "/api/account":
         return accounts.api(storage(), environ, start_response)
     status, mime = "200 OK", "text/plain"
+    headers = []
     if path == "/api/history" and environ["REQUEST_METHOD"] == "POST":
         mime = "application/json"
         try:
@@ -484,6 +490,11 @@ def app(environ, start_response):
             status, payload = "400 Bad Request", b"{}"
     elif environ["REQUEST_METHOD"] not in ("GET", "HEAD"):
         status, payload = "405 Method Not Allowed", b"Unsupported method"
+    elif resource := pages.resource(path):
+        mime, content, policy = resource
+        payload = content.encode()
+        if policy:
+            headers.append(("Content-Security-Policy", policy))
     elif path in ASSETS:
         filename, mime = ASSETS[path]
         payload = (PUBLIC / filename).read_bytes()
@@ -497,7 +508,6 @@ def app(environ, start_response):
         payload = json.dumps(result or {"error": "Rankings are pending."}, allow_nan=False).encode()
     else:
         status, payload = "404 Not Found", b"Not found"
-    headers = []
     if mime == "application/json":
         headers.append(("Vary", "Accept-Encoding"))
         if "gzip" in [item.strip() for item in environ.get("HTTP_ACCEPT_ENCODING", "").lower().split(",")]:

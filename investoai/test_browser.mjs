@@ -66,3 +66,27 @@ test('no requests before explicit permission and a valid CMP response', () => {
   assert.equal(advert.hidden,true)
   assert.ok(location.reloaded)
 })
+
+test('visit counter skips repeat views, privacy signals and retries a failed write', async () => {
+  const store = new Map()
+  const sessionStorage = {
+    getItem: key => store.get(key),
+    setItem: (key, value) => store.set(key, value),
+    removeItem: key => store.delete(key)
+  }
+  const navigator = {globalPrivacyControl:true}
+  const record = vm.runInNewContext(
+    readFileSync(new URL('public/visits.js', import.meta.url),'utf8') + '\nrecordVisit',
+    {navigator, sessionStorage, document:{}}
+  )
+  let attempts = 0
+  const send = () => ({ok:++attempts > 1})
+  await record(send)
+  assert.equal(attempts, 0)
+  navigator.globalPrivacyControl = false
+  await record(send)
+  await record(send)
+  await record(send)
+  assert.equal(attempts, 2)
+  assert.equal(store.size, 1)
+})

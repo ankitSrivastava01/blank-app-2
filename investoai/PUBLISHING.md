@@ -1,14 +1,22 @@
 # Public site review
 
-The public routes use the existing Gunicorn WSGI entry point in the root Render Blueprint. A service still running the Streamlit compatibility launcher can show the dashboard only. Check the actual start command before release. No deployment or account settings are changed by this branch.
+The public routes use the existing Gunicorn WSGI entry point in the root Render Blueprint. The Streamlit compatibility launcher offers in-app links via ?page=learn and ?page=calculators/sip. Use WSGI for server-rendered permanent URLs, publishing and discovery files. Check the actual start command before release. No deployment or account settings are changed by this branch.
 
 ## Before publishing
 
-- Review all six guides and examples at /learn. The owner supplied Ankit Srivastava as the public contact. Confirm actual authorship before setting optional INVESTO_ARTICLE_AUTHOR for all six guides. Leave it unset for an editorial contact credit only. No credentials or regulatory status are assumed.
+- Review all six guides and examples at /learn. The owner supplied Ankit Srivastava as the public contact. The approved author credit defaults to Ankit Srivastava. Set INVESTO_ARTICLE_AUTHOR to an empty string for an editorial contact credit only. No credentials or regulatory status are assumed.
 - Check that the public inbox works. Confirm the legal operator, postal contact, applicable jurisdiction, privacy request process, retention and hosting logs. Add any required business or regulatory disclosures after review. The privacy and terms pages describe the current implementation and require owner review.
 - Verify licences and permitted attribution for the BharatStock rankings, NSE and BSE reports, model and RSS sources. Keep INVESTO_PRICE_DISPLAY disabled on shared services unless raw display rights have been obtained. Advertising consent does not grant market data rights.
 - Verify HTTPS and the canonical host https://www.investoai.in. Confirm the apex redirects to the public site including /ads.txt. Update ORIGIN in pages.py if the canonical changes. After an approved release, verify the domain via [Search Console](https://search.google.com/search-console) and inspect /sitemap.xml, /robots.txt and the rendered article pages.
 - Keep the persistent account volume and existing email secrets configured as described in [the service guide](README.md).
+
+## Render and Search Console
+
+Check that Render uses the repository root, build command `python -m pip install -r investoai/requirements.txt` and start command `gunicorn --chdir investoai --bind 0.0.0.0:$PORT --threads 4 server:app`. The health check is `/health`. A generic Streamlit HTML response with status 200 at /sitemap.xml does not serve the sitemap. Verify actual content types and the canonical hostname after release.
+
+For a Search Console URL-prefix property use the content value from Google's HTML verification tag as GOOGLE_SITE_VERIFICATION. Only the homepage includes this tag. Keep the value in place after verification. A domain property uses DNS verification instead. See [Google's ownership verification guide](https://support.google.com/webmasters/answer/9008080).
+
+The admin visit totals need the same persistent account disk and INVESTO_ADMIN_IDS as activity reporting. They estimate one visit per tab per IST day, independent of sign-in. Opening a new tab, cloned session storage, disabled scripts, blocked storage or automation may affect counts. No historical data is backfilled. Check local consent requirements for anonymous measurement before launch.
 
 ## Optional ads
 

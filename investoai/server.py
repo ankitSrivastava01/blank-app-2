@@ -28,7 +28,8 @@ import prices
 
 
 PUBLIC = Path(__file__).parent / "public"
-ASSETS = {"/library.css": ("library.css", "text/css"),
+ASSETS = {"/visits.js": ("visits.js", "text/javascript"),
+          "/library.css": ("library.css", "text/css"),
           "/calculator.mjs": ("calculator.mjs", "text/javascript"),
           "/consent.js": ("consent.js", "text/javascript"),
           "/style.css": ("style.css", "text/css"),

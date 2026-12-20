@@ -1,5 +1,6 @@
 """Server-rendered public library and discovery documents for the WSGI site."""
 import os
+import re
 from html import escape
 from pathlib import Path
 
@@ -32,7 +33,7 @@ INFO = {
         <h2>Privacy requests</h2><p>Write from the address associated with your account to request access, correction or deletion. Never include passwords, verification codes, trading credentials, bank details or identity documents. This inbox does not accept trade instructions.</p>"""),
     "/privacy-policy": ("Privacy policy",
         "How InvestoAI handles accounts, browser storage, activity, email verification, advertising and privacy requests.",
-        f"""<h2>Reading and calculating</h2><p>Public pages need no login. Our calculator scripts run in your browser. The WSGI app does not send calculator inputs to our server or use a separate analytics or visit-counting service. Hosting infrastructure may process IP addresses, browser details and requested URLs in access logs. Following an external link takes you to another provider.</p>
+        f"""<h2>Reading and calculating</h2><p>Public pages need no login. Our calculator scripts run in your browser. The WSGI app does not send calculator inputs to our server or use a third-party analytics service. We estimate visits by storing the current Indian calendar day in tab session storage. The visit counter stores only daily totals, without account IDs, page URLs or visitor identifiers. It skips browsers that disable storage or signal Global Privacy Control or Do Not Track. Hosting infrastructure may process IP addresses, browser details and requested URLs in access logs. Following an external link takes you to another provider.</p>
         <h2>Cookies and browser storage</h2><p>The dashboard checks your session when it opens. When you sign in, the WSGI service sets an HttpOnly session cookie called __Host-investo over HTTPS on Render or investo on local HTTP. It expires within eight hours. Signing out ends the session. We store a hash of the session token on the server.</p>
         <p>Watchlists use local storage keyed by guest or account and remain on the device after sign-out. Clear site data to remove them on shared devices. The Streamlit version uses its own session and may use security cookies. It temporarily saves search, filter and scroll state in session storage for manual refreshes.</p>
         <h2>Accounts and activity</h2><p>We store your account ID, name, email, creation date and salted password hash in a private database. Resend receives your email address and a verification or recovery code to deliver that message. Codes are stored as hashes and expire after ten minutes. We use hashed client addresses and email identifiers to limit requests over 15-minute windows. Expired entries may remain until a later cleanup.</p>
@@ -113,7 +114,7 @@ def content(path):
         return ("Learn to read the numbers", "Practice screening, valuation and risk analysis with fictional examples in Indian rupees.",
                 f'<div class="lesson-grid">{cards}</div>')
     title, intro, (source, url), body = GUIDES[path.split("/")[-1]]
-    byline = escape(os.getenv("INVESTO_ARTICLE_AUTHOR", "").strip())
+    byline = escape(os.getenv("INVESTO_ARTICLE_AUTHOR", "Ankit Srivastava").strip())
     credit = f"By {byline}" if byline else "InvestoAI"
     return title, intro, f"""<p class="credit">{credit} · Editorial contact <a href="/contact">Ankit Srivastava</a> · Illustrative examples</p>
         {body}<h2>Further reading</h2><p><a href="{url}">{source}</a></p>
@@ -144,6 +145,11 @@ def render(path):
     meta = f"""<link rel="canonical" href="{ORIGIN}{path}">
     <meta name="description" content="{escape(intro)}">
     <link rel="stylesheet" href="/library.css">"""
+    verification = os.getenv("GOOGLE_SITE_VERIFICATION", "").strip()
+    if path == "/" and re.fullmatch(r"[A-Za-z0-9_-]{10,256}", verification):
+        meta += f'<meta name="google-site-verification" content="{verification}">'
+    if not unit:
+        meta += '<script defer data-count src="/visits.js"></script>'
     return page.replace("</head>", meta + "</head>"), policy
 
 

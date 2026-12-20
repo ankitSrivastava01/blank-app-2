@@ -37,7 +37,8 @@ def placement():
               "https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com; "
               "frame-src https://*.cookiebot.com https://*.cookiebot.eu "
               "https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com")
-    scripts = f"""<script nonce="{nonce}" defer src="/consent.js"></script>
+    scripts = f"""<script nonce="{nonce}" defer data-count src="/visits.js"></script>
+    <script nonce="{nonce}" defer src="/consent.js"></script>
     <script nonce="{nonce}" defer id="Cookiebot" src="https://consent.cookiebot.com/uc.js"
       data-cbid="{group}" data-framework="TCF"></script>"""
     unit = f"""<section hidden id="advert" aria-label="Advertisement"><small>Advertisement</small>

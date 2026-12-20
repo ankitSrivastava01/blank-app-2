@@ -60,7 +60,7 @@ class PublicPages(unittest.TestCase):
         _, headers, html = get("/learn/roe")
         nonce = re.search('nonce="([^"]+)"', html)[1]
         self.assertIn(f"'nonce-{nonce}' 'strict-dynamic'", headers["Content-Security-Policy"])
-        self.assertEqual(html.count(f'nonce="{nonce}"'), 2)
+        self.assertEqual(html.count(f'nonce="{nonce}"'), 3)
         self.assertNotIn(nonce, get("/learn/roe")[2])
         self.assertNotIn("adsbygoogle.js", html)
         self.assertIn('hidden id="advert"', html)
@@ -74,6 +74,20 @@ class PublicPages(unittest.TestCase):
         self.assertIn('id="snapshot"', html)
         self.assertNotIn('src="app.mjs"', html)
         self.assertNotIn('id="advert"', html)
+
+    def test_streamlit_library(self):
+        self.assertIn('/?page=learn', scout_embed.document({}))
+        self.assertIn('By Ankit Srivastava', scout_embed.public_document('/learn/roe'))
+        self.assertIn('function sip(', scout_embed.public_document('/calculators/sip'))
+        self.assertNotIn('id="advert"', scout_embed.public_document('/learn/roe'))
+
+    def test_verification_is_home_only(self):
+        token = "example_test-token"
+        os.environ["GOOGLE_SITE_VERIFICATION"] = token
+        self.assertIn(f'name="google-site-verification" content="{token}"', get("/")[2])
+        self.assertNotIn(token, get("/learn")[2])
+        os.environ["GOOGLE_SITE_VERIFICATION"] = 'bad"><script>'
+        self.assertNotIn("google-site-verification", get("/")[2])
 
     def test_author_is_explicit(self):
         self.assertIn("Editorial contact", get("/learn/roe")[2])

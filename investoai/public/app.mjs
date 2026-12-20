@@ -472,7 +472,14 @@ function accountView(result){
   const admin=result.total!==undefined
   $('accountTitle').textContent=admin?'Admin dashboard':'My profile'
   const user=result.user
-  bodyPanel.innerHTML=(admin?`<p>${result.total} registered accounts</p><button data-action="profile">Back to profile</button>`:
+  bodyPanel.innerHTML=(admin?`<p>${result.total} registered accounts</p>
+    <h3>Site visits (IST)</h3>
+    <div class="event">Today <strong>${result.visits.today}</strong></div>
+    <div class="event">Last 7 days <strong>${result.visits.week}</strong></div>
+    <div class="event">Last 30 days <strong>${result.visits.month}</strong></div>
+    <div class="event">All time <strong>${result.visits.total}</strong></div>
+    <small>Estimated visits, counted once per browser tab per day. These are not unique people.</small>
+    <button data-action="profile">Back to profile</button>`:
     `<p>${esc(user.email)}</p><small>Joined ${dateLabel(user.created)} IST<br>Account ID ${esc(user.id)}</small>
     <form method="post" data-action="edit"><label>Display name<input name="name" required maxlength="60" value="${esc(user.name)}"></label>
     <button class="primary">Save name</button></form>

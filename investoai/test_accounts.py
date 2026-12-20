@@ -24,6 +24,18 @@ class Accounts(unittest.TestCase):
         self.assertEqual(self.call("code", email=email, purpose=purpose)[0], {"sent": True})
         return self.send.call_args.args[2]
 
+    def test_visit_aggregates_are_admin_only(self):
+        now = int(accounts.time.time())
+        for offset in (0, 0, 6, 7, 29, 30):
+            with patch("accounts.time.time", return_value=now - 86400 * offset):
+                self.assertEqual(self.call("visit")[0], {"ok": True})
+        self.assertNotIn("visits", self.call("profile", self.token)[0])
+        self.assertIn("error", self.call("admin", self.token)[0])
+        with patch.dict(os.environ, INVESTO_ADMIN_IDS=self.alice["user"]["id"]):
+            report = self.call("admin", self.token)[0]
+            self.assertEqual(report["visits"], {"today": 2, "week": 3, "month": 5, "total": 6})
+            self.assertEqual(len(report["activity"]), 1)
+
     def test_reset(self):
         code = self.code("reset")
         fields = dict(self.fields, password="a different password", code=code)

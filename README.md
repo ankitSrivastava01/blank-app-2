@@ -20,6 +20,10 @@ Open [the local app](http://127.0.0.1:8510). Without a saved market CSV, local d
 
 Private reports, API credentials and local caches stay outside version control. See the [data and deployment guide](investoai/README.md) for the refresh schedule and storage settings.
 
+## Public site
+
+See the [publishing checklist](investoai/PUBLISHING.md) for the learning guides, calculator tests, public routes, owner disclosures and optional consent-gated advertising.
+
 ## Verify
 
 ```sh

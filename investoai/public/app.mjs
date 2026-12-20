@@ -152,13 +152,14 @@ function renderOverview(q,filter,exchange){
       seen.add(row.symbol)
       return true
     })
-    const stamp=isNews?(result?.checked?newsTime(result.checked):'Checking news…'):
+    const stamp=isNews?(result?.checked?newsTime(result.checked):'No news timestamp'):
       data.demo?'Fictional examples':result?.date?(result.totals?'NSE + BSE':'NSE only')+' · '+result.date:'Pending'
-    const status=isNews?(result?.checked&&Date.now()/1000-result.checked>3600?'News refresh delayed.':''):
-      result?.update_status||(result?.previous?'Newer session pending.':'')
+    const status=isNews?(!result?.checked?'No news update recorded.':Date.now()/1000-result.checked>3600?'News refresh delayed.':''):
+      result?.update_status||(result?.previous?'Older snapshot. Newer session pending.':!result?.date&&!data.demo?'No market snapshot available.':'')
     return `<section class="card basis-${key}">
       <div class="panelhead"><h2>${title}</h2><small>${matches.length}</small></div>
       <div class="basis-info"><p>${description}</p><small>${esc(stamp)}</small>
+        <small>${esc(isNews?'Economic Times / Mint / Google News RSS':data.demo?'Demo':result?.source||(key==='growth'?'BharatStock screener':'Saved screener returns'))}</small>
         ${status?`<small class="delayed">${esc(status)}</small>`:''}</div>
       <div class="row labels"><span>#</span><span>Company</span><span>${metric}</span><span></span></div>
       <div class="leaders" id="list-${key}" tabindex="0" aria-label="${title}">
@@ -247,7 +248,7 @@ function chooseScreen(){
     $('source').textContent='Directory CSV · '+screen.date
     $('notice').textContent=''
     if(news){
-      $('source').textContent=screen.checked?'Updated '+newsTime(screen.checked):'Checking news…'
+      $('source').textContent=screen.checked?'Updated '+newsTime(screen.checked):'No news timestamp'
       if(screen.checked&&Date.now()/1000-screen.checked>3600)$('notice').textContent='News refresh delayed. Showing saved headlines from the past 72 hours.'
     }
     populateIndustries()
@@ -394,7 +395,6 @@ async function load(state){
     if(data){$('checked').textContent='Refresh failed · Saved view retained';return}
     data=screen=null
     $('source').hidden=false
-    $('stocks').replaceChildren()
     $('coverage').textContent=''
     $('source').textContent='Data pending'
     $('notice').textContent='Rankings unavailable. Select Refresh to try again.'

@@ -20,7 +20,7 @@ The admin visit totals need the same persistent account disk and INVESTO_ADMIN_I
 
 ## Optional ads
 
-All settings are server environment variables. Leave them unset for an ad-free site. The publisher and slot identifiers become public in eligible HTML. Never supply account passwords or API keys as identifiers.
+All settings are server environment variables. The root Blueprint supplies the public publisher ID for homepage verification. In AdSense select Meta tag after checking the live WSGI homepage source for google-adsense-account. The ID alone does not activate ads or publish ads.txt. The publisher and slot identifiers become public in eligible HTML. Never supply account passwords or API keys as identifiers.
 
 | Variable | Owner input |
 | --- | --- |

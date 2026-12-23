@@ -145,6 +145,9 @@ def render(path):
     meta = f"""<link rel="canonical" href="{ORIGIN}{path}">
     <meta name="description" content="{escape(intro)}">
     <link rel="stylesheet" href="/library.css">"""
+    publisher = publishing.client()
+    if path == "/" and publisher:
+        meta += f'<meta name="google-adsense-account" content="{publisher}">'
     verification = os.getenv("GOOGLE_SITE_VERIFICATION", "").strip()
     if path == "/" and re.fullmatch(r"[A-Za-z0-9_-]{10,256}", verification):
         meta += f'<meta name="google-site-verification" content="{verification}">'

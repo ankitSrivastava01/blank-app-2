@@ -81,6 +81,18 @@ class PublicPages(unittest.TestCase):
         self.assertIn('function sip(', scout_embed.public_document('/calculators/sip'))
         self.assertNotIn('id="advert"', scout_embed.public_document('/learn/roe'))
 
+    def test_publisher_verification_without_ads(self):
+        os.environ["ADSENSE_PUBLISHER_ID"] = 'invalid"><script>'
+        self.assertNotIn("google-adsense-account", get("/")[2])
+        os.environ["ADSENSE_PUBLISHER_ID"] = "ca-pub-9876543210012345"
+        for path in pages.PATHS:
+            html = get(path)[2]
+            tag = '<meta name="google-adsense-account" content="ca-pub-9876543210012345">'
+            self.assertEqual(tag in html.split("</head>")[0], path == "/")
+            self.assertNotIn("adsbygoogle.js", html)
+            self.assertNotIn('id="Cookiebot"', html)
+        self.assertTrue(get("/ads.txt")[0].startswith("404"))
+
     def test_verification_is_home_only(self):
         token = "example_test-token"
         os.environ["GOOGLE_SITE_VERIFICATION"] = token

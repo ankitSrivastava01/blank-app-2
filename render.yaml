@@ -13,6 +13,8 @@ services:
       mountPath: /opt/render/project/src/data
       sizeGB: 1
     envVars:
+      - key: ADSENSE_PUBLISHER_ID
+        value: ca-pub-4279423029612664
       - key: PRICE_SOURCE
         value: bharatstock
       - key: RESEND_API_KEY
